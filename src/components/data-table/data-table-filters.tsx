@@ -6,7 +6,7 @@
 // Keuntungannya: filter ikut tersimpan saat halaman di-refresh/di-bookmark,
 // dan tombol Back mengembalikan filter sebelumnya.
 //
-// Contoh pemakaian (lihat features/advances/components/advances-table.tsx):
+// Contoh pemakaian:
 //
 //   const { setFilters, pending } = useUrlFilters();
 //   <DataTable

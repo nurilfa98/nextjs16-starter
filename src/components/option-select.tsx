@@ -28,6 +28,7 @@ export function OptionSelect({
   required,
   disabled,
   className,
+  container,
   "aria-invalid": invalid,
 }: {
   options: SelectOption[];
@@ -40,6 +41,8 @@ export function OptionSelect({
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  // Elemen tujuan popup; bawaannya <body> (lihat SelectContent).
+  container?: HTMLElement | null;
   "aria-invalid"?: boolean;
 }) {
   const [inner, setInner] = useState(defaultValue);
@@ -66,7 +69,7 @@ export function OptionSelect({
         <SelectTrigger id={id} aria-invalid={invalid} className={cn("w-full", className)}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
+        <SelectContent alignItemWithTrigger={false} container={container}>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}

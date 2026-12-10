@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClientErrorListener } from "@/features/error-logs/components/client-error-listener";
 import { InstallAppListener } from "@/features/pwa/components/install-app-listener";
+import { IosInputZoomGuard } from "@/features/pwa/components/ios-input-zoom-guard";
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from "@/lib/brand";
 import "./globals.css";
 
@@ -71,6 +72,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {/* Menangkap event "pasang aplikasi" dari browser sedini mungkin;
               tombolnya ada di halaman login dan menu user. */}
           <InstallAppListener />
+          {/* iPhone: halaman tidak membesar sendiri saat isian disentuh. */}
+          <IosInputZoomGuard />
           {/* Mencatat error browser yang lolos ke Error Log (dilihat Admin). */}
           <ClientErrorListener />
         </ThemeProvider>

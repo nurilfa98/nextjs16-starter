@@ -1,0 +1,35 @@
+{
+  "name": "examples",
+  "singular": "example",
+  "label": "Example",
+  "description": "Acuan pola CRUD modul baru",
+  "icon": "ClipboardListIcon",
+  "keywords": ["contoh", "crud", "acuan", "template"],
+  "userAccess": "view",
+  "activeToggle": true,
+  "documentNumber": { "prefix": "EX", "reset": "monthly" },
+  "fields": [
+    { "name": "name", "label": "Nama", "type": "text", "required": true, "max": 100 },
+    {
+      "name": "category",
+      "label": "Kategori",
+      "type": "enum",
+      "required": true,
+      "options": { "GOODS": "Barang", "SERVICE": "Jasa" }
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "enum",
+      "required": true,
+      "options": { "DRAFT": "Draf", "ACTIVE": "Berjalan", "DONE": "Selesai" },
+      "tones": { "DRAFT": "pending", "ACTIVE": "active", "DONE": "success" }
+    },
+    { "name": "amount", "label": "Nominal", "type": "money", "required": true },
+    { "name": "quantity", "label": "Jumlah", "type": "integer" },
+    { "name": "dueDate", "label": "Jatuh tempo", "type": "date" },
+    { "name": "contactPhone", "label": "No. HP kontak", "type": "phone" },
+    { "name": "isPriority", "label": "Prioritas", "type": "boolean" },
+    { "name": "notes", "label": "Catatan", "type": "textarea" }
+  ]
+}

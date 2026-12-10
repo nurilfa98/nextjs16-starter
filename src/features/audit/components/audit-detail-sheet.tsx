@@ -7,6 +7,7 @@ import { EyeIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ToneBadge } from "@/components/tone-badge";
+import { UserName } from "@/components/user-name";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -33,7 +34,7 @@ export function AuditDetailSheet({ row }: { row: AuditLogTableRow }) {
             </Item>
             <Item label="Kategori">{row.categoryLabel}</Item>
             <Item label="Pelaku">
-              <span className="block">{row.actorName}</span>
+              <UserName name={row.actorName} isActive={row.actorActive} className="flex" />
               {row.actorEmail && <span className="block text-xs text-muted-foreground">{row.actorEmail}</span>}
             </Item>
             <Item label="Alamat IP">{row.ipAddress ?? "-"}</Item>

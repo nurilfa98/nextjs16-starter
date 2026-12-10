@@ -36,7 +36,7 @@ const phoneNumber = z
     return normalized;
   });
 
-// DEVELOPER tidak termasuk: role itu hanya diberikan lewat terminal.
+// SUPERADMIN tidak termasuk: role itu hanya diberikan lewat terminal.
 const role = z.enum(ASSIGNABLE_ROLES, "Pilih role");
 
 // Tambah pengguna: password sementara dibuat sistem (tidak diisi di form).
@@ -51,16 +51,14 @@ export const profileSchema = z.object({ fullName, phoneNumber });
 // id user yang dikirim dari browser (event handler) juga wajib divalidasi.
 export const userIdSchema = z.string().min(1).max(36);
 
-// Filter daftar pengguna dari URL (/users?role=ADMIN&status=ACTIVE&deleted=1).
+// Filter daftar pengguna dari URL (/users?role=ADMIN&status=ACTIVE).
 // Nilai yang tidak valid (diketik manual di URL) diabaikan, bukan error.
-// deleted = true menampilkan pengguna yang sudah dihapus (soft delete).
-export type UserFilters = { role?: Role; status?: UserStatus; deleted: boolean };
+export type UserFilters = { role?: Role; status?: UserStatus };
 
 export function parseUserFilters(params: Record<string, string | string[] | undefined>): UserFilters {
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   return {
     role: z.enum(ROLES).safeParse(first(params.role)).data,
     status: z.enum(USER_STATUS).safeParse(first(params.status)).data,
-    deleted: first(params.deleted) === "1",
   };
 }

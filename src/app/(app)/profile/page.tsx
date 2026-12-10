@@ -45,7 +45,7 @@ async function ProfileContent() {
           <CardTitle>Data pengguna</CardTitle>
           <CardDescription>Nama dan nomor HP Anda.</CardDescription>
         </CardHeader>
-        <CardContent className="max-w-xl">
+        <CardContent>
           <ProfileForm user={user} />
         </CardContent>
       </Card>

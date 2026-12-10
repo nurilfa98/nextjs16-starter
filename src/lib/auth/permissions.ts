@@ -22,21 +22,55 @@ import type { Role } from "./roles";
 // Format penamaan: "<sumber-daya>:<aksi>".
 export const PERMISSIONS = [
   "user:view", // melihat daftar & detail pengguna
-  "user:manage", // tambah, ubah, nonaktifkan, hapus (soft delete), pulihkan, reset password
+  "user:manage", // tambah, ubah, nonaktifkan/aktifkan, reset password
   "audit:view", // melihat audit log
   "error-log:view", // melihat error log aplikasi
   "error-log:manage", // ubah status error log (selesai / abaikan)
+  // [multi-tenant:start]
+  "tenant:manage", // melihat, menambah, mengubah, menghapus, dan membuka semua usaha (Superadmin)
+  "subscription:view", // admin usaha: melihat langganan & membayar langganan usahanya
+  "subscription:manage", // Superadmin: periksa pembayaran, catat pembayaran langsung, harga khusus usaha
+  "settings:manage", // Superadmin: harga paket, rekening, QRIS, kontak, masa gratis
+  // [multi-tenant:end]
+  // [example:start]
+  "example:view", // melihat daftar & detail example
+  "example:manage", // tambah, ubah, nonaktifkan, hapus example
+  "example-sale:view", // melihat daftar & detail penjualan
+  "example-sale:manage", // tambah, ubah & hapus draf, finalkan penjualan
+  "example-sale:cancel", // batalkan penjualan yang sudah final
+  // [example:end]
+  // [gen:permissions] pnpm gen:feature menambahkan permission modul baru di atas baris ini
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
 // `satisfies` memastikan setiap role terdaftar dan setiap permission valid.
-// DEVELOPER punya semua hak, termasuk error log. ADMIN tidak punya error-log:*,
-// sehingga menu Log Error hanya muncul untuk Developer.
+// SUPERADMIN punya semua hak, termasuk error log. ADMIN tidak punya error-log:*,
+// sehingga menu Error Log hanya muncul untuk Superadmin.
 const ROLE_PERMISSIONS = {
-  DEVELOPER: PERMISSIONS,
-  ADMIN: ["user:view", "user:manage", "audit:view"],
-  USER: [],
+  SUPERADMIN: PERMISSIONS,
+  ADMIN: [
+    "user:view",
+    "user:manage",
+    "audit:view",
+    "subscription:view", // [multi-tenant]
+    // [example:start]
+    "example:view",
+    "example:manage",
+    "example-sale:view",
+    "example-sale:manage",
+    "example-sale:cancel",
+    // [example:end]
+    // [gen:admin-permissions]
+  ],
+  USER: [
+    // [example:start]
+    "example:view",
+    "example-sale:view",
+    "example-sale:manage",
+    // [example:end]
+    // [gen:user-permissions]
+  ],
 } satisfies Record<Role, readonly Permission[]>;
 
 export type PermissionSubject = { role: Role };

@@ -16,8 +16,8 @@ export function normalizeIndonesianPhone(input: string) {
   return /^628\d{7,12}$/.test(normalized) ? normalized : null;
 }
 
-// Tampilan nomor: format lokal, strip tiap 4 digit agar mudah dibaca
-// (mengikuti SakuDagang): "6285714325506" → "0857-1432-5506". Dipakai di
+// Tampilan nomor: format lokal, strip tiap 4 digit agar mudah dibaca:
+// "6285714325506" → "0857-1432-5506". Dipakai di
 // tabel, detail, dan sebagai nilai awal input.
 export function formatPhone(phone: string) {
   const local = phone.startsWith("62") ? `0${phone.slice(2)}` : phone;
@@ -37,4 +37,11 @@ export function groupDigits(digits: string, size: number, separator = "-") {
   const groups: string[] = [];
   for (let index = 0; index < digits.length; index += size) groups.push(digits.slice(index, index + size));
   return groups.join(separator);
+}
+
+// Tautan wa.me untuk membuka chat WhatsApp dengan teks siap kirim: pesan dikirim
+// pengguna sendiri (bukan lewat Fonnte). Dipakai untuk konfirmasi bayar langganan
+// ke admin platform. `phone` format 62….
+export function whatsAppLink(phone: string, text: string) {
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }

@@ -3,8 +3,6 @@
 // - Filter Role & Status ada di panel "Filter" dan diterapkan server lewat URL
 //   (/users?role=ADMIN&status=ACTIVE); pencarian nama/email berjalan di
 //   browser atas data yang sudah dimuat.
-// - Tab "Terhapus" (/users?deleted=1) memakai tabel yang sama dengan kolom
-//   "Dihapus" sebagai pengganti kolom status.
 // - Seluruh baris bisa diklik lewat link di kolom Nama.
 // - Layar lebar: tabel (kolom No. HP & Role disembunyikan di layar sempit).
 //   HP (< md): kartu, 10 dulu lalu +10 saat di-scroll.
@@ -21,15 +19,14 @@ import {
   useUrlFilters,
   type FilterOption,
 } from "@/components/data-table/data-table-filters";
-import { ASSIGNABLE_ROLES, ROLE_LABELS } from "@/lib/auth/roles";
+import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/lib/auth/roles";
 import { formatPhone } from "@/lib/phone";
 import { USER_STATUS, USER_STATUS_LABELS } from "../constants";
 import type { UserListItem } from "../queries";
 import type { UserFilters } from "../schemas";
 import { RoleBadge, StatusBadge } from "./user-badges";
 
-// Tanggal sudah diformat di server (lib/dates.ts hanya untuk server).
-export type UserRow = Omit<UserListItem, "deletedAt"> & { deletedAtLabel: string | null };
+export type UserRow = UserListItem;
 
 const column = createDataTableColumns<UserRow>();
 
@@ -80,20 +77,6 @@ const statusColumn = column.display({
   cell: ({ row }) => <StatusBadge user={row.original} />,
 });
 
-const deletedColumn = column.display({
-  id: "deleted",
-  header: "Dihapus",
-  meta: { className: "whitespace-nowrap" },
-  cell: ({ row }) => (
-    <>
-      <span className="block">{row.original.deletedAtLabel ?? "-"}</span>
-      {row.original.deletedByName && (
-        <span className="block text-xs text-muted-foreground">oleh {row.original.deletedByName}</span>
-      )}
-    </>
-  ),
-});
-
 const openColumn = column.display({
   id: "open",
   header: () => <span className="sr-only">Detail</span>,
@@ -103,40 +86,40 @@ const openColumn = column.display({
 
 // Dibuat sekali di luar komponen (wajib stabil untuk TanStack Table v9).
 const COLUMNS = column.columns([nameColumn, emailColumn, phoneColumn, roleColumn, statusColumn, openColumn]);
-const DELETED_COLUMNS = column.columns([nameColumn, emailColumn, phoneColumn, roleColumn, deletedColumn, openColumn]);
 const SEARCHABLE = ["fullName", "email"] as const;
 
-const ROLE_OPTIONS: FilterOption[] = [
-  { value: FILTER_ALL, label: "Semua role" },
-  ...ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] })),
-];
+function roleOptions(roles: readonly Role[]): FilterOption[] {
+  return [{ value: FILTER_ALL, label: "Semua role" }, ...roles.map((value) => ({ value, label: ROLE_LABELS[value] }))];
+}
 
 const STATUS_OPTIONS: FilterOption[] = [
   { value: FILTER_ALL, label: "Semua status" },
   ...USER_STATUS.map((value) => ({ value, label: USER_STATUS_LABELS[value] })),
 ];
 
-export function UsersTable({ users, filters }: { users: UserRow[]; filters: UserFilters }) {
+// `roles` = pilihan filter Role (bawaan: ASSIGNABLE_ROLES).
+export function UsersTable({
+  users,
+  filters,
+  roles = ASSIGNABLE_ROLES,
+}: {
+  users: UserRow[];
+  filters: UserFilters;
+  roles?: readonly Role[];
+}) {
   const { setFilters, pending } = useUrlFilters();
-  // Status tidak berlaku untuk pengguna yang sudah dihapus.
-  const activeFilterCount = [filters.role, filters.deleted ? undefined : filters.status].filter(Boolean).length;
+  const activeFilterCount = [filters.role, filters.status].filter(Boolean).length;
 
   return (
     <DataTable
-      columns={filters.deleted ? DELETED_COLUMNS : COLUMNS}
+      columns={COLUMNS}
       data={users}
       searchableColumns={SEARCHABLE}
       searchPlaceholder="Cari nama atau email"
-      emptyMessage={
-        activeFilterCount > 0
-          ? "Tidak ada pengguna pada filter ini."
-          : filters.deleted
-            ? "Tidak ada pengguna yang dihapus."
-            : "Belum ada pengguna."
-      }
+      emptyMessage={activeFilterCount > 0 ? "Tidak ada pengguna pada filter ini." : "Belum ada pengguna."}
       activeFilterCount={activeFilterCount}
       pending={pending}
-      renderCard={(user) => <UserCard user={user} deleted={filters.deleted} />}
+      renderCard={(user) => <UserCard user={user} />}
       filters={
         <DataTableFilters
           canReset={activeFilterCount > 0}
@@ -146,17 +129,15 @@ export function UsersTable({ users, filters }: { users: UserRow[]; filters: User
           <DataTableFilterSelect
             label="Role"
             value={filters.role ?? FILTER_ALL}
-            options={ROLE_OPTIONS}
+            options={roleOptions(roles)}
             onValueChange={(role) => setFilters({ role })}
           />
-          {!filters.deleted && (
-            <DataTableFilterSelect
-              label="Status"
-              value={filters.status ?? FILTER_ALL}
-              options={STATUS_OPTIONS}
-              onValueChange={(status) => setFilters({ status })}
-            />
-          )}
+          <DataTableFilterSelect
+            label="Status"
+            value={filters.status ?? FILTER_ALL}
+            options={STATUS_OPTIONS}
+            onValueChange={(status) => setFilters({ status })}
+          />
         </DataTableFilters>
       }
     />
@@ -165,7 +146,7 @@ export function UsersTable({ users, filters }: { users: UserRow[]; filters: User
 
 // Kartu satu pengguna untuk HP. Seluruh kartu bisa diklik (link dibentangkan
 // lewat ::after). Isinya sama dengan kolom tabel.
-function UserCard({ user, deleted }: { user: UserRow; deleted: boolean }) {
+function UserCard({ user }: { user: UserRow }) {
   return (
     <div className="relative flex flex-col gap-2 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/50">
       <div className="flex items-start justify-between gap-2">
@@ -178,15 +159,11 @@ function UserCard({ user, deleted }: { user: UserRow; deleted: boolean }) {
           </Link>
           <span className="truncate text-xs text-muted-foreground">{user.email}</span>
         </div>
-        {!deleted && <StatusBadge user={user} />}
+        <StatusBadge user={user} />
       </div>
       <div className="flex items-center justify-between gap-2 border-t pt-2">
         <span className="text-xs text-muted-foreground tabular-nums">
-          {deleted && user.deletedAtLabel
-            ? `Dihapus ${user.deletedAtLabel}`
-            : user.phoneNumber
-              ? formatPhone(user.phoneNumber)
-              : "No. HP belum diisi"}
+          {user.phoneNumber ? formatPhone(user.phoneNumber) : "No. HP belum diisi"}
         </span>
         <RoleBadge role={user.role} />
       </div>

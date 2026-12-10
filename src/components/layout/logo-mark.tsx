@@ -1,4 +1,4 @@
-// Logo placeholder netral: empat kotak membulat putih di atas latar indigo
+// Logo placeholder netral: empat kotak membulat putih di atas latar navy
 // (kesan "kotak menu"). GANTI dengan logo proyek Anda. Gambar yang sama dengan
 // ikon aplikasi di layar HP (src/app/icon.svg → public/icons/*.png); kalau
 // logo diubah, ubah keduanya lalu jalankan `pnpm icons:generate`.
@@ -22,8 +22,8 @@ export function LogoMark({ className }: { className?: string }) {
     <svg viewBox="0 0 512 512" aria-hidden="true" className={cn("shrink-0", className)}>
       <defs>
         <linearGradient id={bg} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6366f1" />
-          <stop offset="1" stopColor="#3730a3" />
+          <stop offset="0" stopColor="#1f4c80" />
+          <stop offset="1" stopColor="#0b2545" />
         </linearGradient>
         <radialGradient id={shine} cx=".25" cy=".15" r=".8">
           <stop offset="0" stopColor="#fff" stopOpacity=".22" />

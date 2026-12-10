@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
@@ -63,19 +63,141 @@ const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:tex
   },
 });
 
+// Validasi isian wajib/format di browser, tanpa gelembung bawaan browser (berbahasa Inggris dan
+// salah posisi untuk isian tersembunyi milik SearchSelect/OptionSelect/DatePicker):
+// - Saat form dikirim, isian yang tidak lolos `required`, `minLength`, `type="email"`, dst.
+//   mendapat pesan merah di bawahnya ("Wajib diisi") dan isian pertama difokuskan.
+// - Pesan hilang sendiri begitu isiannya benar, atau saat form di-reset.
+// - Pesan tampil lewat <FieldError> di dalam Field; bila tidak ada, Field menampilkannya sendiri.
+// - Label isian yang `required` otomatis diberi tanda * merah (lihat FieldLabel).
+
+type FormControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+const FieldValidationContext = createContext<{ error: string | null; registerErrorSlot: () => () => void } | null>(
+  null,
+);
+
+function validationMessage(control: FormControl) {
+  const { validity } = control;
+  if (validity.valueMissing) return "Wajib diisi";
+  if (validity.typeMismatch) return control.type === "email" ? "Format email tidak valid" : "Format tidak valid";
+  if (validity.tooShort && "minLength" in control) return `Minimal ${control.minLength} karakter`;
+  if (validity.tooLong && "maxLength" in control) return `Maksimal ${control.maxLength} karakter`;
+  if (validity.rangeUnderflow && "min" in control) return `Minimal ${control.min}`;
+  if (validity.rangeOverflow && "max" in control) return `Maksimal ${control.max}`;
+  if (validity.patternMismatch) return control.title || "Format tidak sesuai";
+  if (validity.customError) return control.validationMessage;
+  return "Isian tidak valid";
+}
+
+const FOCUSABLE =
+  'input:not([type=hidden]):not([tabindex="-1"]):not([aria-hidden=true]), textarea:not([tabindex="-1"]), select:not([tabindex="-1"]), button:not([tabindex="-1"])';
+
+const isVisible = (element: Element) => element.getClientRects().length > 0;
+
+// Semua event invalid satu kali kirim terjadi dalam satu task: hanya yang pertama difokuskan.
+let focusedThisRound = false;
+
+function focusInvalid(field: HTMLElement, control: FormControl) {
+  if (focusedThisRound) return;
+  focusedThisRound = true;
+  setTimeout(() => (focusedThisRound = false));
+  // Isian tersembunyi (nilai SearchSelect/DatePicker) → fokus ke kotak yang terlihat.
+  const usable = control.tabIndex >= 0 && control.getAttribute("aria-hidden") !== "true" && isVisible(control);
+  const target = usable
+    ? control
+    : [...field.querySelectorAll<HTMLElement>(FOCUSABLE)].find((element) => isVisible(element));
+  target?.focus({ preventScroll: true });
+  (target ?? field).scrollIntoView({ block: "center" });
+}
+
+const WATCHED_EVENTS = ["input", "change", "click", "keyup", "focusout"] as const;
+
 function Field({
   className,
   orientation = "vertical",
+  ref,
+  children,
+  "data-invalid": invalidProp,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants> & { "data-invalid"?: boolean | "true" | "false" }) {
+  const nodeRef = useRef<HTMLDivElement | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [errorSlots, setErrorSlots] = useState(0);
+
+  useEffect(() => {
+    const field = nodeRef.current;
+    if (!field) return;
+    let control: FormControl | null = null;
+    let frame = 0;
+
+    // Dicek setelah React selesai menggambar, karena nilai isian tersembunyi baru berubah sesudahnya.
+    const recheck = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!control) return;
+        if (control.isConnected && !control.validity.valid) setError(validationMessage(control));
+        else clear();
+      });
+    };
+    const clear = () => {
+      control = null;
+      setError(null);
+      for (const type of WATCHED_EVENTS) document.removeEventListener(type, recheck, true);
+      document.removeEventListener("reset", clear, true);
+    };
+    const onInvalid = (event: Event) => {
+      const target = event.target as FormControl;
+      if (target.closest("[data-slot=field]") !== field) return; // milik Field di dalamnya
+      event.preventDefault();
+      if (!control) {
+        // Pilihan dari popup (di luar Field) juga dihitung, jadi dipantau di document.
+        for (const type of WATCHED_EVENTS) document.addEventListener(type, recheck, true);
+        document.addEventListener("reset", clear, true);
+      }
+      control = target;
+      setError(validationMessage(target));
+      focusInvalid(field, target);
+    };
+
+    field.addEventListener("invalid", onInvalid, true);
+    return () => {
+      field.removeEventListener("invalid", onInvalid, true);
+      cancelAnimationFrame(frame);
+      clear();
+    };
+  }, []);
+
+  const registerErrorSlot = useCallback(() => {
+    setErrorSlots((count) => count + 1);
+    return () => setErrorSlots((count) => count - 1);
+  }, []);
+  const validation = useMemo(() => ({ error, registerErrorSlot }), [error, registerErrorSlot]);
+  const invalid = invalidProp === true || invalidProp === "true" || !!error;
+
   return (
-    <div
-      role="group"
-      data-slot="field"
-      data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
-      {...props}
-    />
+    <FieldValidationContext value={validation}>
+      <div
+        ref={(node) => {
+          nodeRef.current = node;
+          if (typeof ref === "function") return ref(node);
+          if (ref) ref.current = node;
+        }}
+        role="group"
+        data-slot="field"
+        data-orientation={orientation}
+        data-invalid={invalid}
+        className={cn(fieldVariants({ orientation }), className)}
+        {...props}
+      >
+        {children}
+        {error && errorSlots === 0 && (
+          <div role="alert" data-slot="field-error" className="text-sm font-normal text-destructive">
+            {error}
+          </div>
+        )}
+      </div>
+    </FieldValidationContext>
   );
 }
 
@@ -96,6 +218,8 @@ function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>)
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 *:data-[slot=field]:p-2.5 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
+        // Tanda * merah untuk isian wajib.
+        "group-has-[:required]/field:after:-ml-1.5 group-has-[:required]/field:after:text-destructive group-has-[:required]/field:after:content-['*']",
         className,
       )}
       {...props}
@@ -166,13 +290,18 @@ function FieldError({
 }: React.ComponentProps<"div"> & {
   errors?: Array<{ message?: string } | undefined>;
 }) {
+  const validation = useContext(FieldValidationContext);
+  const registerErrorSlot = validation?.registerErrorSlot;
+  const clientError = validation?.error;
+  useEffect(() => registerErrorSlot?.(), [registerErrorSlot]);
+
   const content = useMemo(() => {
     if (children) {
       return children;
     }
 
     if (!errors?.length) {
-      return null;
+      return clientError ?? null;
     }
 
     const uniqueErrors = [...new Map(errors.map((error) => [error?.message, error])).values()];
@@ -186,7 +315,7 @@ function FieldError({
         {uniqueErrors.map((error, index) => error?.message && <li key={index}>{error.message}</li>)}
       </ul>
     );
-  }, [children, errors]);
+  }, [children, errors, clientError]);
 
   if (!content) {
     return null;

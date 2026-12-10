@@ -1,11 +1,11 @@
-// Membuat akun DEVELOPER, karena belum ada halaman register. Role ini
+// Membuat akun SUPERADMIN (developer), karena belum ada halaman register. Role ini
 // tersembunyi: akunnya tidak tampil ke pengguna lain dan tindakannya tidak
-// dicatat di audit log. Akun Developer juga tidak bisa dibuat atau diubah dari
-// UI, jadi script ini satu-satunya jalan untuk membuatnya. Hanya boleh ada SATU
-// akun Developer; script menolak membuat yang kedua.
+// dicatat di audit log. Akun Superadmin tidak bisa dibuat atau diubah dari UI,
+// jadi script ini satu-satunya jalan untuk membuatnya. Hanya boleh ada SATU
+// akun Superadmin; script menolak membuat yang kedua.
 //
 // Cara pakai (jalankan setelah pnpm db:migrate):
-//   pnpm db:create-developer dev@contoh.com passwordRahasia "Nama Developer"
+//   pnpm db:create-superadmin dev@contoh.com passwordRahasia "Nama Developer"
 //
 // Akun yang dibuat script ini langsung bisa dipakai login (password tidak
 // ditandai sementara).
@@ -19,10 +19,10 @@ import postgres from "postgres";
 
 nextEnv.loadEnvConfig(process.cwd());
 
-const [email, password, fullName = "Developer"] = process.argv.slice(2);
+const [email, password, fullName = "Superadmin"] = process.argv.slice(2);
 
 if (!email || !password) {
-  console.error('Cara pakai: pnpm db:create-developer <email> <password> ["Nama Lengkap"]');
+  console.error('Cara pakai: pnpm db:create-superadmin <email> <password> ["Nama Lengkap"]');
   process.exit(1);
 }
 
@@ -36,15 +36,14 @@ const sql = postgres(process.env.DATABASE_URL);
 try {
   const normalizedEmail = email.trim().toLowerCase();
 
-  // Hanya boleh ada satu akun Developer (dijaga juga oleh uq_users_role_developer).
-  const [developer] = await sql`
-    select id from users where role = 'DEVELOPER' and deleted_at is null limit 1`;
+  // Hanya boleh ada satu akun Superadmin (dijaga juga oleh uq_users_role_superadmin).
+  const [superadmin] = await sql`
+    select id from users where role = 'SUPERADMIN' limit 1`;
 
-  // Email milik user yang sudah dihapus (deleted_at terisi) boleh dipakai lagi.
   const [existing] = await sql`
-    select id from users where email = ${normalizedEmail} and deleted_at is null limit 1`;
-  if (developer) {
-    console.error("Akun Developer sudah ada. Hanya satu akun Developer yang diizinkan.");
+    select id from users where email = ${normalizedEmail} limit 1`;
+  if (superadmin) {
+    console.error("Akun Superadmin sudah ada. Hanya satu akun Superadmin yang diizinkan.");
     process.exitCode = 1;
   } else if (existing) {
     console.error(`Email ${normalizedEmail} sudah terdaftar.`);
@@ -55,9 +54,9 @@ try {
 
     await sql`
       insert into users (id, full_name, email, password_hash, role)
-      values (${crypto.randomUUID()}, ${fullName}, ${normalizedEmail}, ${passwordHash}, 'DEVELOPER')`;
+      values (${crypto.randomUUID()}, ${fullName}, ${normalizedEmail}, ${passwordHash}, 'SUPERADMIN')`;
 
-    console.log(`✓ Akun DEVELOPER dibuat: ${normalizedEmail}`);
+    console.log(`✓ Akun SUPERADMIN dibuat: ${normalizedEmail}`);
   }
 } finally {
   await sql.end();

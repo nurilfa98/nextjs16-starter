@@ -4,19 +4,19 @@
 
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
 import { startTransition, useActionState, type FormEvent } from "react";
 import { PhoneInput } from "@/components/phone-input";
-import { Button } from "@/components/ui/button";
-import { Field, FieldGroup } from "@/components/ui/field";
+import { TextField } from "@/components/text-field";
+import { ButtonSave, FormActions } from "@/components/form-buttons";
+import { FieldGroup } from "@/components/ui/field";
 import { useActionResult } from "@/hooks/use-action-result";
+import type { Role } from "@/lib/auth/roles";
 import { notify } from "@/lib/notify";
 import { updateUser } from "../actions";
 import type { UserDetail } from "../queries";
 import { RoleField } from "./role-field";
-import { TextField } from "./text-field";
 
-export function UserEditForm({ user }: { user: UserDetail }) {
+export function UserEditForm({ user, roles }: { user: UserDetail; roles?: readonly Role[] }) {
   const [state, formAction, pending] = useActionState(updateUser, undefined);
 
   const error = state && !state.success ? state : undefined;
@@ -36,7 +36,8 @@ export function UserEditForm({ user }: { user: UserDetail }) {
   return (
     <form onSubmit={handleSubmit}>
       <input type="hidden" name="userId" value={user.id} />
-      <FieldGroup>
+      {/* HP satu kolom; tablet & desktop dua kolom, urutan Tab kiri → kanan → baris berikutnya. */}
+      <FieldGroup className="sm:grid sm:grid-cols-2 sm:items-start">
         <TextField
           name="fullName"
           label="Nama lengkap"
@@ -57,18 +58,15 @@ export function UserEditForm({ user }: { user: UserDetail }) {
         />
         <PhoneInput
           name="phoneNumber"
-          label="Nomor HP (opsional)"
+          label="Nomor HP"
           defaultValue={user.phoneNumber}
           error={fieldError("phoneNumber")}
         />
-        <RoleField defaultValue={user.role} error={fieldError("role")} />
+        <RoleField roles={roles} defaultValue={user.role} error={fieldError("role")} />
 
-        <Field orientation="horizontal">
-          <Button type="submit" disabled={pending}>
-            {pending && <LoaderCircleIcon className="animate-spin" />}
-            {pending ? "Menyimpan..." : "Simpan perubahan"}
-          </Button>
-        </Field>
+        <FormActions>
+          <ButtonSave pending={pending}>{"Simpan perubahan"}</ButtonSave>
+        </FormActions>
       </FieldGroup>
     </form>
   );

@@ -5,11 +5,12 @@
 // `timeZone` perusahaan (APP_TIMEZONE, dikirim dari server), bukan zona waktu
 // perangkat, sama dengan tanggal di bagian lain aplikasi.
 //
-// Hydration: render pertama (server dan browser) belum memakai waktu sama sekali
-// (`now` = null → "Halo" + penanda jam kosong; useSyncExternalStore memakai
-// snapshot server), baru setelah terpasang jam dan sapaan sesuai waktu muncul.
-// Dengan begitu tidak ada beda HTML antara server dan browser, dan jam tidak
-// "membeku" di hasil prerender.
+// Hydration: server mengirim `serverTime` (waktu saat halaman dibuat). Render di
+// server dan render hidrasi di browser sama-sama memakai waktu itu (snapshot
+// server useSyncExternalStore), jadi jam, tanggal, dan sapaan sudah terisi di HTML
+// pertama tanpa beda HTML. Setelah terpasang, jam beralih ke jam perangkat dan
+// berjalan tiap detik. Saat halaman dibuka lewat navigasi (bukan hidrasi), jam
+// perangkat langsung dipakai.
 //
 // Sapaan menurut jam setempat: pagi 05.00–10.59, siang 11.00–14.59,
 // sore 15.00–17.59, malam 18.00–04.59.
@@ -56,18 +57,16 @@ function periodOf(hour: number): Period {
   return "malam";
 }
 
-// Detik saat ini dari jam perangkat, diperbarui tiap detik. Di server (dan
-// render hidrasi pertama) nilainya null: jam belum dipakai sama sekali.
+// Detik saat ini dari jam perangkat, diperbarui tiap detik.
 function subscribeToClock(onTick: () => void) {
   const timer = setInterval(onTick, 1000);
   return () => clearInterval(timer);
 }
 const clockSeconds = () => Math.floor(Date.now() / 1000);
-const noClock = () => null;
 
-export function WelcomeCard({ name, timeZone }: { name: string; timeZone: string }) {
-  const seconds = useSyncExternalStore<number | null>(subscribeToClock, clockSeconds, noClock);
-  const now = seconds === null ? null : new Date(seconds * 1000);
+export function WelcomeCard({ name, timeZone, serverTime }: { name: string; timeZone: string; serverTime: number }) {
+  const seconds = useSyncExternalStore(subscribeToClock, clockSeconds, () => Math.floor(serverTime / 1000));
+  const now = new Date(seconds * 1000);
 
   const formats = useMemo(
     () => ({
@@ -84,47 +83,41 @@ export function WelcomeCard({ name, timeZone }: { name: string; timeZone: string
     [timeZone],
   );
 
-  const parts = now ? formats.time.formatToParts(now) : null;
-  const hour = parts?.find((part) => part.type === "hour")?.value;
-  const minute = parts?.find((part) => part.type === "minute")?.value;
-  const zone = now ? formats.zone.formatToParts(now).find((part) => part.type === "timeZoneName")?.value : null;
-  const period = hour ? PERIODS[periodOf(Number(hour))] : null;
-  const Icon = period?.icon ?? SunIcon;
+  const parts = formats.time.formatToParts(now);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  const zone = formats.zone.formatToParts(now).find((part) => part.type === "timeZoneName")?.value ?? "";
+  const period = PERIODS[periodOf(Number(hour))];
+  const Icon = period.icon;
   // Titik dua berkedip tiap detik.
-  const colonVisible = !now || now.getSeconds() % 2 === 0;
+  const colonVisible = now.getSeconds() % 2 === 0;
 
   return (
     <section
-      className={cn(
-        "relative overflow-hidden rounded-3xl border bg-linear-to-br p-5 shadow-xs sm:p-7",
-        period?.card ?? "from-muted via-card to-muted",
-      )}
+      className={cn("relative overflow-hidden rounded-3xl border bg-linear-to-br p-5 shadow-xs sm:p-7", period.card)}
     >
       {/* Ikon besar sebagai hiasan latar */}
       <Icon
         aria-hidden
-        className={cn("pointer-events-none absolute -top-6 -right-6 size-40 opacity-20 sm:size-52", period?.iconColor)}
+        className={cn("pointer-events-none absolute -top-6 -right-6 size-40 opacity-20 sm:size-52", period.iconColor)}
       />
-      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium text-muted-foreground">{now ? formats.date.format(now) : " "}</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            {period ? `${period.label}, ${name}` : `Halo, ${name}`}
-          </h1>
-          <p className="text-sm text-muted-foreground">Pilih menu di bawah, atau cari dengan kolom pencarian.</p>
+          <p className="text-sm font-medium text-muted-foreground">{formats.date.format(now)}</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{`${period.label}, ${name}`}</h1>
         </div>
 
         <div
           className="flex items-baseline gap-2 rounded-2xl bg-background/60 px-4 py-2 backdrop-blur-sm sm:self-end"
           role="timer"
-          aria-label={hour ? `Pukul ${hour}.${minute} ${zone ?? ""}` : "Jam"}
+          aria-label={`Pukul ${hour}.${minute} ${zone}`}
         >
           <span className="text-4xl leading-none font-semibold tracking-tight tabular-nums sm:text-5xl">
-            {hour ?? "--"}
+            {hour}
             <span className={cn("transition-opacity", colonVisible ? "opacity-100" : "opacity-30")}>:</span>
-            {minute ?? "--"}
+            {minute}
           </span>
-          <span className="text-sm font-semibold text-muted-foreground">{zone ?? ""}</span>
+          <span className="text-sm font-semibold text-muted-foreground">{zone}</span>
         </div>
       </div>
     </section>
@@ -132,5 +125,5 @@ export function WelcomeCard({ name, timeZone }: { name: string; timeZone: string
 }
 
 export function WelcomeCardSkeleton() {
-  return <div className="h-44 animate-pulse rounded-3xl border bg-muted sm:h-40" aria-hidden />;
+  return <div className="h-40 animate-pulse rounded-3xl border bg-muted sm:h-31" aria-hidden />;
 }

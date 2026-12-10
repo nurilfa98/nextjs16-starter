@@ -7,10 +7,9 @@
 // (bagian "Data Access Layer")
 
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { notDeleted } from "@/lib/db/soft-delete";
 
 const credentialColumns = {
   id: users.id,
@@ -20,17 +19,14 @@ const credentialColumns = {
   isActive: users.isActive,
   mustChangePassword: users.mustChangePassword,
   sessionVersion: users.sessionVersion,
+  role: users.role, // [multi-tenant]
+  tenantId: users.tenantId, // [multi-tenant]
 };
 
-// User yang sudah dihapus (soft delete) tidak ditemukan, sehingga tidak bisa
-// login. User nonaktif tetap ditemukan; status isActive dicek di Server Action
+// User nonaktif tetap ditemukan; status isActive dicek di Server Action
 // setelah password terbukti benar.
 export async function findUserForLogin(email: string) {
-  const [user] = await db
-    .select(credentialColumns)
-    .from(users)
-    .where(and(eq(users.email, email), notDeleted(users)))
-    .limit(1);
+  const [user] = await db.select(credentialColumns).from(users).where(eq(users.email, email)).limit(1);
 
   return user;
 }
@@ -40,11 +36,7 @@ export async function findUserForLogin(email: string) {
 // password diganti, redirect di request yang sama masih membaca data lama
 // (mustChangePassword: true) dan user terlempar balik ke /change-password.
 export async function findUserCredentials(userId: string) {
-  const [user] = await db
-    .select(credentialColumns)
-    .from(users)
-    .where(and(eq(users.id, userId), notDeleted(users)))
-    .limit(1);
+  const [user] = await db.select(credentialColumns).from(users).where(eq(users.id, userId)).limit(1);
 
   return user;
 }

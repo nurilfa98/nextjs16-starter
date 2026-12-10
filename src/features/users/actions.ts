@@ -3,7 +3,7 @@
 //
 //   1. validasi input (zod)      → "Periksa kembali isian Anda."
 //   2. autentikasi + otorisasi   → verifySession() + can(user, permission)
-//   3. cek data target           → ada, belum dihapus, aturan bisnis
+//   3. cek data target           → ada, aturan bisnis
 //   4. simpan + audit            → dalam satu transaksi (db.transaction)
 //   5. revalidatePath            → daftar & detail dibaca ulang
 //   6. kembalikan ActionResult   → sukses/gagal seragam untuk form di client
@@ -13,11 +13,16 @@
 // POST tanpa membuka halamannya.
 //
 // Aturan penting:
-// - Menghapus = soft delete (deleted_at/deleted_by) dan bisa dipulihkan;
-//   riwayat (audit log) tetap utuh. Menghapus juga mencabut semua sesi user.
-// - Administrator tidak bisa menghapus/menonaktifkan akunnya sendiri, dan
-//   aplikasi tidak boleh kehilangan administrator aktif terakhir.
-// - createdBy/updatedBy/deletedBy diisi dari sesi login, bukan dari input browser.
+// - Pengguna tidak pernah dihapus, hanya dinonaktifkan: created_by dan audit log
+//   merujuknya, dan namanya tetap tampil di riwayat dengan tanda nonaktif.
+// - Administrator tidak bisa menonaktifkan akunnya sendiri, dan aplikasi tidak
+//   boleh kehilangan administrator aktif terakhir.
+// - createdBy/updatedBy diisi dari sesi login, bukan dari input browser.
+// [multi-tenant:start]
+// - Mode multi tenant: akun baru otomatis milik usaha yang sedang dibuka aktor
+//   (tenantId dari sesi, bukan dari form); tanpa usaha yang dibuka, action ditolak.
+//   Data target dibatasi ke usaha yang sama lewat getUserDetail() (currentTenantScope).
+// [multi-tenant:end]
 //
 // Referensi:
 // - node_modules/next/dist/docs/01-app/01-getting-started/07-mutating-data.md
@@ -27,20 +32,20 @@
 
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { maskEmail } from "@/features/auth/device-info";
 import { emailChangedEmail } from "@/features/auth/emails";
 import { revokeOtherSessionsOf } from "@/features/auth/sessions";
+import { diffValues, FORBIDDEN, invalidInput } from "@/lib/action-helpers";
 import { logAudit } from "@/lib/audit";
 import { verifySession } from "@/lib/auth/dal";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import { can } from "@/lib/auth/permissions";
 import { db, isUniqueViolation } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { notDeleted, restoreValues, softDeleteValues } from "@/lib/db/soft-delete";
 import { sendEmail } from "@/lib/email";
 import { getClientIp } from "@/lib/request";
 import type { ActionResult } from "@/types/action-result";
@@ -49,7 +54,6 @@ import { getOwnProfile, getUserDetail } from "./queries";
 import { createUserSchema, profileSchema, updateUserSchema, userIdSchema } from "./schemas";
 import { hasOtherActiveAdmin } from "./service";
 
-const FORBIDDEN = { success: false, message: "Anda tidak memiliki akses." } as const;
 const NOT_FOUND = { success: false, message: "Pengguna tidak ditemukan." } as const;
 const LAST_ADMIN = {
   success: false,
@@ -79,10 +83,16 @@ export async function createUser(
     phoneNumber: formData.get("phoneNumber") ?? "",
     role: formData.get("role"),
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalidInput(parsed.error);
 
   const actor = await getUserManager();
   if (!actor) return FORBIDDEN;
+
+  // [multi-tenant:start]
+  // Akun baru milik usaha yang sedang dibuka.
+  const tenantId = actor.activeTenant?.id;
+  if (!tenantId) return FORBIDDEN;
+  // [multi-tenant:end]
 
   const data = parsed.data;
   const temporaryPassword = generateTemporaryPassword();
@@ -95,13 +105,21 @@ export async function createUser(
     userId = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(users)
-        .values({ ...data, passwordHash, mustChangePassword: true, createdBy: actor.id, updatedBy: actor.id })
+        .values({
+          ...data,
+          tenantId, // [multi-tenant]
+          passwordHash,
+          mustChangePassword: true,
+          createdBy: actor.id,
+          updatedBy: actor.id,
+        })
         .returning({ id: users.id });
 
       await logAudit(
         {
           userId: actor.id,
           action: "USER_CREATED",
+          tenantId: actor.activeTenant?.id ?? null, // [multi-tenant]
           entityName: "users",
           entityId: created.id,
           newValues: data,
@@ -140,7 +158,7 @@ export async function updateUser(_prevState: ActionResult | undefined, formData:
     phoneNumber: formData.get("phoneNumber") ?? "",
     role: formData.get("role"),
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalidInput(parsed.error);
 
   const actor = await getUserManager();
   if (!actor) return FORBIDDEN;
@@ -167,7 +185,7 @@ export async function updateUser(_prevState: ActionResult | undefined, formData:
       const [row] = await tx
         .update(users)
         .set({ ...data, updatedBy: actor.id })
-        .where(and(eq(users.id, before.id), notDeleted(users)))
+        .where(eq(users.id, before.id))
         .returning({ id: users.id });
       if (!row) return "NOT_FOUND" as const;
 
@@ -178,6 +196,7 @@ export async function updateUser(_prevState: ActionResult | undefined, formData:
         {
           userId: actor.id,
           action: "USER_UPDATED",
+          tenantId: actor.activeTenant?.id ?? null, // [multi-tenant]
           entityName: "users",
           entityId: before.id,
           oldValues,
@@ -205,8 +224,8 @@ export async function updateUser(_prevState: ActionResult | undefined, formData:
           fullName: before.fullName,
           oldEmail: before.email,
           newEmailMasked: maskEmail(data.email),
-          // Akun Developer tidak boleh terlihat oleh pengguna lain, termasuk namanya di email.
-          byName: actor.role === "DEVELOPER" ? "Administrator" : actor.fullName,
+          // Akun Superadmin tidak boleh terlihat oleh pengguna lain, termasuk namanya di email.
+          byName: actor.role === "SUPERADMIN" ? "Administrator" : actor.fullName,
           when: new Date(),
         }),
       ),
@@ -232,7 +251,7 @@ export async function updateOwnProfile(
     fullName: formData.get("fullName"),
     phoneNumber: formData.get("phoneNumber") ?? "",
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalidInput(parsed.error);
 
   const actor = await verifySession();
   const before = await getOwnProfile(actor.id);
@@ -247,7 +266,7 @@ export async function updateOwnProfile(
     await tx
       .update(users)
       .set({ ...profile, updatedBy: actor.id })
-      .where(and(eq(users.id, actor.id), notDeleted(users)));
+      .where(eq(users.id, actor.id));
     await logAudit(
       {
         userId: actor.id,
@@ -298,7 +317,7 @@ export async function setUserActive(userId: string, active: boolean): Promise<Ac
     const [row] = await tx
       .update(users)
       .set({ isActive: activate, updatedBy: actor.id })
-      .where(and(eq(users.id, target.id), notDeleted(users)))
+      .where(eq(users.id, target.id))
       .returning({ id: users.id });
     if (!row) return "NOT_FOUND" as const;
 
@@ -308,6 +327,7 @@ export async function setUserActive(userId: string, active: boolean): Promise<Ac
       {
         userId: actor.id,
         action: activate ? "USER_ACTIVATED" : "USER_DEACTIVATED",
+        tenantId: actor.activeTenant?.id ?? null, // [multi-tenant]
         entityName: "users",
         entityId: row.id,
         ipAddress: ip,
@@ -318,98 +338,6 @@ export async function setUserActive(userId: string, active: boolean): Promise<Ac
   });
   if (result === "LAST_ADMIN") return LAST_ADMIN;
   if (result === "NOT_FOUND") return NOT_FOUND;
-
-  revalidateUsers();
-  return { success: true, data: undefined };
-}
-
-// ---------------------------------------------------------------------------
-// Hapus (soft delete) & pulihkan
-// ---------------------------------------------------------------------------
-
-// Pengguna tidak dibuang dari database: deleted_at/deleted_by diisi, dan semua
-// sesinya dicabut. Email-nya boleh dipakai lagi (unique index partial).
-export async function deleteUser(userId: string): Promise<ActionResult> {
-  const id = userIdSchema.safeParse(userId);
-  if (!id.success) return NOT_FOUND;
-
-  const actor = await getUserManager();
-  if (!actor) return FORBIDDEN;
-
-  if (id.data === actor.id) {
-    return { success: false, message: "Anda tidak bisa menghapus akun sendiri." };
-  }
-  const target = await getUserDetail(id.data);
-  if (!target) return NOT_FOUND;
-
-  const ip = await getClientIp();
-  const result = await db.transaction(async (tx) => {
-    if (target.role === "ADMIN" && !(await hasOtherActiveAdmin(tx, target.id))) return "LAST_ADMIN" as const;
-
-    const [row] = await tx
-      .update(users)
-      .set({ ...softDeleteValues(actor.id), updatedBy: actor.id })
-      .where(and(eq(users.id, target.id), notDeleted(users)))
-      .returning({ id: users.id });
-    if (!row) return "NOT_FOUND" as const;
-
-    await revokeOtherSessionsOf(target.id, null, "REVOKED", tx);
-    await logAudit(
-      {
-        userId: actor.id,
-        action: "USER_DELETED",
-        entityName: "users",
-        entityId: row.id,
-        oldValues: { fullName: target.fullName, email: target.email, role: target.role },
-        ipAddress: ip,
-      },
-      tx,
-    );
-    return "OK" as const;
-  });
-  if (result === "LAST_ADMIN") return LAST_ADMIN;
-  if (result === "NOT_FOUND") return NOT_FOUND;
-
-  revalidateUsers();
-  return { success: true, data: undefined };
-}
-
-export async function restoreUser(userId: string): Promise<ActionResult> {
-  const id = userIdSchema.safeParse(userId);
-  if (!id.success) return NOT_FOUND;
-
-  const actor = await getUserManager();
-  if (!actor) return FORBIDDEN;
-
-  const target = await getUserDetail(id.data, { deleted: true });
-  if (!target) return NOT_FOUND;
-
-  const ip = await getClientIp();
-  try {
-    await db.transaction(async (tx) => {
-      await tx
-        .update(users)
-        .set({ ...restoreValues(), updatedBy: actor.id })
-        .where(eq(users.id, target.id));
-      await logAudit(
-        {
-          userId: actor.id,
-          action: "USER_RESTORED",
-          entityName: "users",
-          entityId: target.id,
-          newValues: { fullName: target.fullName, email: target.email, role: target.role },
-          ipAddress: ip,
-        },
-        tx,
-      );
-    });
-  } catch (error) {
-    // Email-nya sudah dipakai pengguna lain sejak akun ini dihapus.
-    if (isUniqueViolation(error)) {
-      return { success: false, message: "Email akun ini sudah dipakai pengguna lain, tidak bisa dipulihkan." };
-    }
-    throw error;
-  }
 
   revalidateUsers();
   return { success: true, data: undefined };
@@ -452,13 +380,14 @@ export async function resetUserPassword(userId: string): Promise<ActionResult> {
         sessionVersion: sql`${users.sessionVersion} + 1`,
         updatedBy: actor.id,
       })
-      .where(and(eq(users.id, target.id), notDeleted(users)));
+      .where(eq(users.id, target.id));
     // Daftar "perangkat yang sedang login" ikut dibersihkan.
     await revokeOtherSessionsOf(target.id, null, "PASSWORD", tx);
     await logAudit(
       {
         userId: actor.id,
         action: "USER_PASSWORD_RESET",
+        tenantId: actor.activeTenant?.id ?? null, // [multi-tenant]
         entityName: "users",
         entityId: target.id,
         ipAddress: ip,
@@ -490,27 +419,6 @@ export async function resetUserPassword(userId: string): Promise<ActionResult> {
 async function getUserManager() {
   const user = await verifySession();
   return can(user, "user:manage") ? user : null;
-}
-
-// Audit hanya mencatat field yang benar-benar berubah.
-function diffValues<T extends Record<string, unknown>>(before: Record<string, unknown>, next: T) {
-  const oldValues: Record<string, unknown> = {};
-  const newValues: Record<string, unknown> = {};
-  for (const key of Object.keys(next)) {
-    if (before[key] !== next[key]) {
-      oldValues[key] = before[key];
-      newValues[key] = next[key];
-    }
-  }
-  return { oldValues, newValues };
-}
-
-function invalid(error: z.ZodError) {
-  return {
-    success: false as const,
-    message: "Periksa kembali isian Anda.",
-    fieldErrors: z.flattenError(error).fieldErrors as Record<string, string[]>,
-  };
 }
 
 // Daftar & detail pengguna dibaca ulang dari database. "layout" mencakup

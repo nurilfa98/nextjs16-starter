@@ -40,7 +40,7 @@ type PickerProps = {
 };
 
 const triggerClass =
-  "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-card pr-2.5 pl-2.5 text-left text-sm transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-card pr-2.5 pl-2.5 text-left text-sm transition-colors outline-none select-none focus-visible:border-brand disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 const PLACEHOLDERS = { date: "Pilih tanggal", month: "Pilih bulan", time: "Pilih jam" } as const;
 
@@ -82,9 +82,14 @@ function Picker({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           id={id}
+          data-slot="date-picker-trigger"
           disabled={disabled}
           aria-invalid={invalid}
           className={cn(triggerClass, canClear && "pr-8")}
+          // Tombol X dilewati Tab (satu isian = satu Tab); dari keyboard: Delete/Backspace.
+          onKeyDown={(event) => {
+            if (canClear && (event.key === "Delete" || event.key === "Backspace")) change("");
+          }}
         >
           {kind === "time" ? (
             <ClockIcon className="size-4 text-muted-foreground" />
@@ -136,6 +141,7 @@ function Picker({
         <button
           type="button"
           aria-label="Hapus pilihan"
+          tabIndex={-1}
           onClick={() => change("")}
           className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >

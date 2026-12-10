@@ -91,8 +91,9 @@ export function createDataTableColumns<TData extends RowData>() {
 }
 
 const PAGE_SIZE = 10;
-// Pilihan jumlah baris per halaman di footer (dropdown), bawaannya 10.
-export const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+// Pilihan jumlah baris per halaman di footer (dropdown), bawaannya 10. Ubah di
+// sini untuk mengubah dropdown di semua tabel.
+export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 const PAGE_SIZE_ITEMS = PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }));
 // Jumlah kartu yang ditambahkan setiap kali daftar kartu (HP) di-scroll ke bawah.
 export const CARD_BATCH = 10;
@@ -169,7 +170,8 @@ export function DataTable<TData extends RowData>({
   const hasSearch = searchableColumns.length > 0;
 
   return (
-    <div className="flex flex-col gap-3">
+    // min-w-0: tabel lebar menggulir di dalam pembungkusnya, bukan melebarkan halaman.
+    <div className="flex min-w-0 flex-col gap-3">
       {(hasSearch || filters) && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {hasSearch && (
@@ -327,12 +329,17 @@ export function DataTable<TData extends RowData>({
                 onValueChange={(next) => next && table.setPageSize(Number(next))}
                 items={PAGE_SIZE_ITEMS}
               >
-                <SelectTrigger size="sm" aria-label="Baris per halaman" className="w-16 bg-card">
+                <SelectTrigger
+                  size="sm"
+                  aria-label="Baris per halaman"
+                  className="bg-card *:data-[slot=select-value]:pr-0.5"
+                >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                {/* Selebar & sejajar kotaknya (bawaan minimal 144px); centang dirapatkan agar "100" muat. */}
+                <SelectContent className="min-w-0">
                   {PAGE_SIZE_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
+                    <SelectItem key={item.value} value={item.value} className="pr-5 pl-2.75 *:[span]:last:right-1">
                       {item.label}
                     </SelectItem>
                   ))}

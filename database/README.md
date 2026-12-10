@@ -14,7 +14,7 @@ database/
 ```
 
 Lokasi folder diatur di `drizzle.config.ts` (`out: "./database/migrations"`).
-Aturan penamaan tabel/kolom/index dan soft delete ada di
+Aturan penamaan tabel/kolom/index dan penghapusan ada di
 [docs/CONVENTIONS.md](../docs/CONVENTIONS.md) bagian 4.
 
 ## Cara mengubah struktur database
@@ -43,17 +43,17 @@ Aturan penamaan tabel/kolom/index dan soft delete ada di
 - **Jangan mengubah, mengganti nama, atau menghapus migration yang sudah dijalankan** di database mana pun (terutama production). drizzle-kit mencatat migration yang sudah dijalankan di tabel `drizzle.__drizzle_migrations`; perubahan berikutnya selalu dibuat sebagai migration baru.
 - Jangan menyunting `meta/` secara manual. File di sana dibuat dan dibaca drizzle-kit.
 - Migration hanya membuat struktur tabel. Akun developer pertama dibuat lewat
-  `pnpm db:create-developer` (lihat `scripts/create-developer.mjs`).
+  `pnpm db:create-superadmin` (lihat `scripts/create-superadmin.mjs`).
 
 ## Riwayat migration
 
-| File | Isi |
-| --- | --- |
-| `0000_init` | Tabel bawaan starter: `users`, `sessions`, `login_attempts`, `audit_logs`, `error_logs`, `notifications`. Role `DEVELOPER`/`ADMIN`/`USER`, dan index unik yang memastikan hanya ada satu akun Developer aktif. |
+| File        | Isi                                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0000_init` | Semua tabel bawaan starter (pengguna, sesi, audit & error log, notifikasi, nomor dokumen, modul Example; mode multi: usaha dan langganan). Foreign key `RESTRICT`, tanpa soft delete. |
 
 ### Database baru
 
 ```bash
 pnpm db:migrate
-pnpm db:create-developer dev@example.com passwordRahasia "Nama Developer"
+pnpm db:create-superadmin dev@example.com passwordRahasia "Nama Anda"
 ```

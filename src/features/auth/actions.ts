@@ -21,6 +21,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { logAudit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { isRole } from "@/lib/auth/roles"; // [multi-tenant]
+import { isTenantBlocked, resolveTenantContext } from "@/lib/auth/tenant-context"; // [multi-tenant]
 import { createSession, destroySession, ensureDeviceId, getSession, sessionExpiry } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -88,6 +90,24 @@ export async function login(_prevState: LoginResult | undefined, formData: FormD
     await logFailedLogin(user, "INACTIVE", ip);
     return { success: false, message: "Akun Anda dinonaktifkan. Hubungi admin." };
   }
+  // [multi-tenant:start]
+  // Pengguna usaha yang dinonaktifkan, atau pengguna biasa dari usaha yang
+  // langganannya habis, tidak bisa masuk (lib/auth/tenant-context.ts). Dicek di sini
+  // agar pesannya jelas, bukan terlempar ke "sesi berakhir" setelah login.
+  const tenant = isRole(user.role)
+    ? await resolveTenantContext({ role: user.role, tenantId: user.tenantId }, null)
+    : null;
+  if (tenant && isTenantBlocked(tenant)) {
+    await logFailedLogin(user, "INACTIVE", ip);
+    return {
+      success: false,
+      message:
+        tenant.blocked === "EXPIRED"
+          ? "Masa berlangganan usaha Anda sudah habis. Hubungi admin usaha Anda."
+          : "Akses ditutup karena usaha Anda dinonaktifkan. Hubungi penyedia aplikasi.",
+    };
+  }
+  // [multi-tenant:end]
 
   // 4. Catat, lalu buat session (menulis cookie terenkripsi)
   await recordLoginAttempt(email, ip, true);

@@ -1,53 +1,73 @@
 # Panduan untuk Claude
 
 <!-- BEGIN:starter-onboarding -->
-## ⚠️ Proyek ini belum diinisialisasi (masih berisi template starter)
 
-**Sebelum mengerjakan permintaan user apa pun**, baca
-[docs/ONBOARDING.md](docs/ONBOARDING.md) dan jalankan prosedurnya: tanyakan
-aplikasi apa yang akan dibuat (atau diskusi menyusun alur bisnis dari cerita
-operasional klien), putuskan perlu-tidaknya `docs/BUSINESS-FLOW.md`, ganti
-identitas, lalu tulis ulang file ini (blok ini ikut dihapus). Bila
-`docs/BUSINESS-FLOW.md` sudah ada tetapi blok ini masih ada, diskusi belum selesai:
-lanjutkan, jangan mulai dari awal.
+## ⚠️ Proyek belum diinisialisasi (masih template starter)
 
-Lewati bila `git remote get-url origin` mengarah ke `nurilfa98/nextjs16-starter`
-**dan** `name` di `package.json` masih `nextjs16-starter` (sedang mengembangkan
-starter-nya sendiri), atau bila user meminta melewatinya.
+Sebelum mengerjakan permintaan lain, jalankan [docs/ONBOARDING.md](docs/ONBOARDING.md)
+(semuanya lewat terminal). Bila `docs/BUSINESS-FLOW.md` sudah ada tetapi blok ini masih
+ada, diskusi belum selesai: lanjutkan, jangan mulai dari awal.
+
+Lewati bila `git remote get-url origin` mengarah ke `nurilfa98/nextjs16-starter` **dan**
+`name` di `package.json` masih `nextjs16-starter` (sedang mengembangkan starter-nya),
+atau bila user meminta melewatinya.
 <!-- END:starter-onboarding -->
 
 Starter template web app Next.js 16 (App Router, React 19, TypeScript, Tailwind v4,
-shadcn/ui, PostgreSQL + Drizzle, iron-session). **Wajib** membaca dua dokumen
-berikut sebelum menulis atau mengubah kode, dan mengikutinya:
+shadcn/ui Base UI, PostgreSQL + Drizzle, iron-session, zod).
 
-1. [docs/CONVENTIONS.md](docs/CONVENTIONS.md): penamaan kode & database, soft
-   delete, format (tab 2, LF), komponen reusable, layout PWA tanpa sidebar,
-   Conventional Commits.
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): struktur folder, arah dependensi,
-   alur data (query & Server Action), keamanan berlapis.
+## Cara kerja hemat konteks
 
-Next.js di proyek ini punya perubahan besar dibanding versi lama: baca
-`AGENTS.md` dan dokumentasi di `node_modules/next/dist/docs/` sebelum memakai API Next.js.
+- **Jangan membaca semua dokumen di awal.** Aturan inti ada di file ini. Buka dokumen hanya
+  saat menyentuh areanya:
+  - modul CRUD baru → [docs/GENERATOR.md](docs/GENERATOR.md)
+  - penamaan, database, komponen, commit → [docs/CONVENTIONS.md](docs/CONVENTIONS.md) (bagian yang relevan saja)
+  - alur data, keamanan, cache → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+  - kode bertanda `[multi-tenant]` → [docs/MULTI-TENANT.md](docs/MULTI-TENANT.md)
 
-## Aturan yang paling sering dilanggar
+<!-- [example:start] -->
 
-- Fungsi & variabel `camelCase`, class/type/komponen `PascalCase`, konstanta
-  `UPPER_SNAKE_CASE`, file & folder `kebab-case`. Identifier berbahasa Inggris;
-  komentar dan teks UI berbahasa Indonesia.
-- Indentasi **2 spasi**, akhir baris **LF**, di semua jenis file.
-- Tabel `snake_case` jamak. Foreign key `<tabel_tunggal>_id` (sekali `_id`);
-  kolom pelaku `created_by` / `updated_by` / `deleted_by`; index `idx_<tabel>_<kolom>`.
-- Tabel bisnis memakai `auditColumns()` dan **soft delete** (`deleted_at`).
-  Setiap query ke tabel itu wajib `notDeleted(tabel)`. Satu user = satu role
-  (kolom `users.role`), tidak ada tabel `roles`.
-- Pakai komponen global di `src/components` (DataTable, DatePicker, NumberInput,
-  PasswordInput, PhoneInput, Input, ...) bila ada. Komponen khusus satu fitur
-  tetap di `features/<fitur>/components`.
-- UI **tanpa sidebar**: AppHeader + MenuLauncher (kotak ikon di `/`) + MenuFab.
-  Menu baru hanya lewat `components/layout/nav-config.ts`.
-- Server Action: validasi zod → `verifySession`/`requirePermission` → cek
-  kepemilikan data → simpan + `logAudit` → revalidate → `ActionResult`.
-- Commit mengikuti Conventional Commits: `tipe(scope): deskripsi bahasa Indonesia`.
-- Sebelum menyatakan selesai: `pnpm typecheck` dan `pnpm lint` harus lolos.
-- **Jangan membaca `CHANGELOG.md`** (dibuat otomatis oleh release-please dan makin
-  panjang, tidak dibutuhkan untuk menulis kode) dan jangan menyuntingnya manual.
+- **Contoh acuan** (tiru polanya, jangan menjelajah folder lain):
+  - Data master/CRUD = modul Example (`src/features/examples`, `src/app/(app)/examples`): daftar dengan
+    cari/filter/pagination 10-25-50-100, badge status, form tambah/ubah, nonaktifkan/aktifkan, hapus
+    permanen, nomor dokumen otomatis, kartu Riwayat, audit log.
+  - Transaksi dengan baris barang = Example Penjualan (`src/features/example-sales`,
+    `src/app/(app)/example-sales`): filter bulan, baris barang + total, status Draf → Final → Batal.
+  - Setelah modul asli menggantikan perannya: `pnpm remove:example --acuan <modul>` (tanya user dulu).
+
+<!-- [example:end] -->
+
+- Next.js 16 berbeda dari versi lama. Untuk API yang belum ada contohnya di repo, baca
+  dokumen terkait di `node_modules/next/dist/docs/` (lihat `AGENTS.md`).
+
+## Aturan inti
+
+- Identifier Inggris (`camelCase`, `PascalCase`, `UPPER_SNAKE_CASE`), file & folder
+  `kebab-case`; komentar dan teks UI bahasa Indonesia. Indentasi 2 spasi, LF.
+- Tabel `snake_case` jamak, FK `<tabel_tunggal>_id` dengan `onDelete: "restrict"`, index
+  `idx_<tabel>_<kolom>`. Tabel bisnis memakai `auditColumns()`.
+- **Tanpa soft delete.** Hapus = hapus permanen; data yang masih dipakai tabel lain ditolak
+  database → `referencingTable()` + `inUseResult()`. Data master yang sudah dipakai:
+  Nonaktifkan (`is_active`). Transaksi final: status Batal. Pengguna dan usaha tidak dihapus,
+  hanya dinonaktifkan; nama pengguna di riwayat pakai `<UserName>` (tanda nonaktif).
+- Satu user = satu role (`users.role`): `SUPERADMIN` (developer, satu akun, tersembunyi dari
+  daftar pengguna dan audit log, satu-satunya yang melihat Error Log), `ADMIN`, `USER`.
+  Hak akses hanya di `lib/auth/permissions.ts`; kode memanggil `can()` / `requirePermission()`.
+- **Modul CRUD baru = generator**: tulis `specs/<nama>.json`, jalankan
+  `pnpm gen:feature specs/<nama>.json`, lalu isi aturan bisnis di `checkBusinessRules()`.
+  Di repo starter: `--mode starter`. Fitur non-CRUD (status bertahap, header-detail,
+  laporan) ditulis manual dengan pola yang sama.
+- Server Action: zod → `verifySession`/`can` → cek kepemilikan → transaksi + `logAudit` →
+  `revalidatePath` → `ActionResult`. Pakai `lib/action-helpers.ts`, `lib/validation.ts`,
+  `lib/document-number.ts` (nomor `PREFIX-2026-12-0001` / `PREFIX-2026-0001`).
+- UI hanya komponen shadcn/ui + komponen global di `src/components` (DataTable, OptionSelect, SearchSelect,
+  DatePicker, NumberInput, RupiahInput, PhoneInput, ...). Tanpa sidebar: menu baru hanya
+  lewat `components/layout/nav-config.ts`.
+- Tombol bawah form lewat `components/form-buttons.tsx`: `<FormActions>` berisi `ButtonCancel`
+  (selalu secondary) lalu tombol simpan (selalu brand). Master/pengguna:
+  Batal | Simpan. Transaksi: Batal | Simpan draf | Finalkan.
+- Query fitur tidak di-cache (tanpa `'use cache'`). Jangan menambah refresh otomatis saat
+  Back/Forward tanpa diminta.
+- Commit: Conventional Commits, `tipe(scope): deskripsi bahasa Indonesia`.
+- Sebelum menyatakan selesai: `pnpm typecheck` dan `pnpm lint` lolos.
+- **Jangan membaca atau menyunting `CHANGELOG.md`** (dibuat release-please).

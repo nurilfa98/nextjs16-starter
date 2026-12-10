@@ -5,8 +5,8 @@
        Script itu mencari radius sudut 112 dan grup ber-id "mark", jadi keduanya jangan diubah. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6366f1"/>
-      <stop offset="1" stop-color="#3730a3"/>
+      <stop offset="0" stop-color="#1f4c80"/>
+      <stop offset="1" stop-color="#0b2545"/>
     </linearGradient>
     <radialGradient id="shine" cx=".25" cy=".15" r=".8">
       <stop offset="0" stop-color="#fff" stop-opacity=".22"/>

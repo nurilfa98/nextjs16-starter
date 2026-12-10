@@ -1,5 +1,5 @@
-// Mengembalikan versi & riwayat rilis ke awal. Dipakai SEKALI saat memulai
-// proyek baru dari starter ini (atau bila ingin mengulang penomoran versi):
+// Mengembalikan versi & riwayat rilis ke awal. Dipakai saat memulai proyek
+// baru atau bila ingin mengulang penomoran versi:
 //
 //   pnpm release:reset            → versi 0.1.0
 //   pnpm release:reset 0.0.1      → versi tertentu

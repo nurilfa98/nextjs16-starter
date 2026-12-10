@@ -1,5 +1,5 @@
 // Identitas aplikasi. Dipakai di login, header, manifest PWA, dan footer.
-// Untuk proyek baru dari starter ini, cukup ganti nilai di file ini
+// Untuk proyek baru, cukup ganti nilai di file ini
 // (lalu ganti logo di src/components/layout/logo-mark.tsx dan src/app/icon.svg,
 // kemudian jalankan `pnpm icons:generate`).
 

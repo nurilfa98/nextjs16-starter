@@ -6,16 +6,15 @@
 
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
 import { startTransition, useActionState, type FormEvent } from "react";
 import { PhoneInput } from "@/components/phone-input";
-import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/text-field";
+import { ButtonSave, FormActions } from "@/components/form-buttons";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useActionResult } from "@/hooks/use-action-result";
 import { notify } from "@/lib/notify";
 import { updateOwnProfile } from "../actions";
 import type { UserDetail } from "../queries";
-import { TextField } from "./text-field";
 
 export function ProfileForm({ user }: { user: UserDetail }) {
   const [state, formAction, pending] = useActionState(updateOwnProfile, undefined);
@@ -36,7 +35,8 @@ export function ProfileForm({ user }: { user: UserDetail }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <FieldGroup>
+      {/* HP satu kolom; tablet & desktop dua kolom, urutan Tab kiri → kanan → baris berikutnya. */}
+      <FieldGroup className="sm:grid sm:grid-cols-2 sm:items-start">
         <TextField
           name="fullName"
           label="Nama lengkap"
@@ -45,26 +45,23 @@ export function ProfileForm({ user }: { user: UserDetail }) {
           required
           error={fieldError("fullName")}
         />
-        <Field>
+        <PhoneInput
+          name="phoneNumber"
+          label="Nomor HP"
+          defaultValue={user.phoneNumber}
+          error={fieldError("phoneNumber")}
+        />
+        <Field className="sm:col-span-2">
           <FieldLabel>Email</FieldLabel>
           <p className="text-sm">{user.email}</p>
           <FieldDescription>
             Dipakai untuk login dan menerima password sementara. Email hanya bisa diubah oleh administrator.
           </FieldDescription>
         </Field>
-        <PhoneInput
-          name="phoneNumber"
-          label="Nomor HP (opsional)"
-          defaultValue={user.phoneNumber}
-          error={fieldError("phoneNumber")}
-        />
 
-        <Field orientation="horizontal">
-          <Button type="submit" disabled={pending}>
-            {pending && <LoaderCircleIcon className="animate-spin" />}
-            {pending ? "Menyimpan..." : "Simpan profil"}
-          </Button>
-        </Field>
+        <FormActions>
+          <ButtonSave pending={pending}>{"Simpan profil"}</ButtonSave>
+        </FormActions>
       </FieldGroup>
     </form>
   );

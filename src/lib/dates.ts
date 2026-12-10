@@ -62,19 +62,9 @@ export function zonedDateString(date: Date) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-// "2026-10-24" (tanggal tanpa jam, misal tanggal nota) → "24 Okt 2026".
-// Diformat dalam UTC karena teksnya sudah berupa tanggal kalender; memakai
-// zona waktu lain bisa menggeser tanggalnya sehari.
-export function formatDateOnly(value: string) {
-  return dateOnlyFormat.format(new Date(`${value}T00:00:00Z`));
-}
-
-const dateOnlyFormat = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "UTC",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
+// Tanggal tanpa jam ("2026-10-24" → "24 Okt 2026") tidak bergantung zona waktu, jadi
+// tinggal di lib/format.ts agar bisa dipakai Client Component juga.
+export { formatDateOnly } from "@/lib/format";
 
 // Tahun & bulan menurut zona waktu perusahaan, misalnya untuk periode
 // nomor transaksi (lib/document-number.ts).

@@ -11,7 +11,7 @@ Aturan penamaan, database, komponen, dan commit ada di [CONVENTIONS.md](./CONVEN
 ├── database/migrations/       # migration SQL hasil drizzle-kit (lihat database/README.md)
 ├── docs/                      # dokumentasi seperti file ini
 ├── public/                    # file statis (ikon PWA)
-├── scripts/                   # script CLI: create-developer, generate-app-icons, reset-release
+├── scripts/                   # script CLI: gen-feature (generator modul CRUD), create-superadmin, generate-app-icons, reset-release
 ├── src/
 │   ├── app/                   # ROUTING SAJA — tipis, tidak ada logika bisnis
 │   │   ├── (login)/login/page.tsx          # login: info + form di PC, form saja di HP
@@ -38,9 +38,11 @@ Aturan penamaan, database, komponen, dan commit ada di [CONVENTIONS.md](./CONVEN
 │   │   └── date-picker, number-input, password-input, phone-input, option-select, ...
 │   ├── hooks/                 # React hooks bersama (use-action-result, use-form-reset, use-mobile)
 │   ├── lib/                   # infrastruktur (bukan logika bisnis)
-│   │   ├── db/                # koneksi, schema, soft-delete helper
+│   │   ├── db/                # koneksi, schema, helper error FK, sebutan tabel
 │   │   ├── auth/              # password, session, dal, roles, permissions (RBAC)
 │   │   ├── audit.ts           # logAudit(), dipakai semua fitur
+│   │   ├── action-helpers.ts  # FORBIDDEN, invalidInput, fieldError, diffValues untuk Server Action
+│   │   ├── validation.ts      # field zod siap pakai (teks, email, HP, tanggal, rupiah, enum, id)
 │   │   ├── error-log.ts       # logError(), dipakai instrumentation & catch block
 │   │   ├── brand.ts           # nama produk, tagline, awalan cookie
 │   │   ├── version.ts         # versi aplikasi untuk UI
@@ -70,7 +72,9 @@ features/users/
 └── actions.ts         # "use server": validasi → otorisasi → simpan + audit → revalidate
 ```
 
-`features/users` adalah **contoh acuan**: fitur baru disalin polanya dari sana.
+`features/users` adalah **contoh acuan** yang ditulis tangan. Modul CRUD baru tidak perlu
+disalin manual: `pnpm gen:feature` membuat folder fitur dengan pola yang sama
+([GENERATOR.md](./GENERATOR.md)).
 
 ### Arah dependensi (aturan paling penting)
 
@@ -94,22 +98,21 @@ app/  ──►  features/  ──►  lib/
 page.tsx (Server Component)
    └─► features/users/queries.ts   import "server-only"
           ├─ requirePermission()    ← lib/auth/dal.ts
-          ├─ query DB (notDeleted)  ← lib/db
+          ├─ query DB               ← lib/db
           └─ return DTO             ← hanya field yang dibutuhkan UI
 ```
 
 ```ts
 // features/users/queries.ts
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requirePermission } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { notDeleted } from "@/lib/db/soft-delete";
 
 export async function listUsers() {
   await requirePermission("user:view");
-  const rows = await db.select().from(users).where(notDeleted(users));
+  const rows = await db.select().from(users).where(eq(users.isActive, true));
   // DTO: jangan kirim kolom sensitif (password_hash) ke client
   return rows.map((r) => ({ id: r.id, fullName: r.fullName, email: r.email, role: r.role }));
 }
@@ -139,14 +142,50 @@ Hanya untuk: webhook dari pihak ketiga, endpoint yang dipanggil aplikasi lain
 (mobile app), cron job, atau polling ringan dari client (lonceng notifikasi).
 Untuk form di aplikasi sendiri, pakai Server Action.
 
+### Cache dan data yang selalu segar
+
+Aturan bawaan: **query fitur tidak di-cache** (tanpa `'use cache'`), jadi tiap halaman
+dibuka data dibaca ulang dari database. Satu-satunya cache di starter adalah
+`getCurrentUser()` (`'use cache: private'`, hanya di memori browser user itu sendiri,
+tidak pernah di server). Klik `<Link>` ke halaman mana pun selalu membaca data ulang.
+
+**Back/Forward.** Dengan `cacheComponents: true`, Next.js menyembunyikan halaman yang
+ditinggalkan lewat React `<Activity>` (maksimal 3 rute) dan menampilkannya apa adanya
+saat user kembali, tanpa membaca data ulang. Tombol Back, gestur geser di HP/PWA, dan
+`router.back()` karenanya menampilkan data lama. Ini **disengaja**: Back jadi instan
+dan tanpa permintaan ke server, dan isian form serta posisi scroll tetap utuh. Bila
+sebuah halaman memang harus selalu segar saat dikembalikan, pasang di halaman itu saja
+komponen client yang memanggil `router.refresh()` pada event `popstate` (bungkus dengan
+`setTimeout` + `startTransition`), jangan di layout. `router.refresh()` membaca ulang
+seluruh rute, termasuk header, jadi pakai seperlunya.
+`features/auth/components/fresh-start.tsx` di halaman login memuat ulang
+penuh bila /login dicapai lewat navigasi lunak (sesi berakhir sendiri), supaya halaman
+akun sebelumnya tidak tersisa di memori saat orang lain login di tab yang sama.
+
+**Bila terpaksa memakai `'use cache'` pada query** (data berat dan jarang berubah):
+`'use cache'` biasa disimpan **di server dan dilayani ke siapa pun yang kuncinya sama**.
+Salah memakainya membuat data tampak lama dan bocor antarakun (gejalanya: setelah
+logout lalu login akun lain, data akun sebelumnya yang muncul). Aturannya:
+
+1. Id user/usaha yang memengaruhi hasil **wajib menjadi argumen** fungsi ber-cache (jadi
+   bagian kunci). Jangan membaca `cookies()`/`headers()` di dalamnya.
+2. Fungsi ber-cache tidak diekspor. Pembungkus yang diekspor memanggil
+   `verifySession()`/`requireTenant()` lebih dulu, lalu meneruskan id-nya.
+3. Beri `cacheTag` yang memuat id itu, dan setiap Server Action yang mengubah datanya
+   memanggil `updateTag(tag)`. `revalidatePath` saja tidak cukup untuk entri ini.
+4. Tentukan `cacheLife` sependek yang bisa diterima bisnis.
+
+Referensi: `node_modules/next/dist/docs/01-app/02-guides/authentication-with-cache-components.md`
+(Step 4) dan `01-app/02-guides/preserving-ui-state.md`.
+
 ## 4. Keamanan berlapis
 
-| Lapisan | Tugas |
-| --- | --- |
-| `proxy.ts` | Cek cepat "ada cookie session?" → redirect ke /login |
-| `lib/auth/dal.ts` | Verifikasi session sungguhan: user aktif, belum dihapus, sesi perangkat belum dicabut, role (sumber kebenaran) |
-| `queries` / `actions` | Selalu panggil DAL, cek permission, cek kepemilikan data, saring `notDeleted()` |
-| DTO | Hanya kirim field yang perlu ke client |
+| Lapisan               | Tugas                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `proxy.ts`            | Cek cepat "ada cookie session?" → redirect ke /login                                            |
+| `lib/auth/dal.ts`     | Verifikasi session sungguhan: user aktif, sesi perangkat belum dicabut, role (sumber kebenaran) |
+| `queries` / `actions` | Selalu panggil DAL, cek permission, cek kepemilikan data                                        |
+| DTO                   | Hanya kirim field yang perlu ke client                                                          |
 
 `proxy.ts` saja **tidak cukup** — semua pengecekan penting harus dekat ke data.
 
@@ -157,13 +196,25 @@ memiliki satu role (`users.role`).
 Dengan `cacheComponents: true`, komponen yang membaca `cookies()` (mis. data user
 login) harus dibungkus `<Suspense>`, kalau tidak build akan error.
 
+<!-- [multi-tenant:start] -->
+
+### Multi tenant
+
+Pada model multi tenant ([MULTI-TENANT.md](./MULTI-TENANT.md)) ada satu lapisan lagi:
+**isolasi antarusaha**. `getCurrentUser()` di DAL menentukan usaha yang sedang
+dibuka (`activeTenant`): pengguna usaha selalu usahanya sendiri, akun platform
+memilih lewat halaman `/tenants`. Halaman dan action fitur bisnis memakai
+`requireTenant()`, dan setiap query menyaring `tenantScope()`. Kode khusus multi tenant terkumpul di `lib/auth/{active-tenant,tenant-context,tenant-scope}.ts`,
+`features/tenants/`, dan `app/(app)/tenants/`.
+<!-- [multi-tenant:end] -->
+
 ## 5. Layanan luar (semuanya opsional)
 
-| Layanan | File | Bila env kosong (development) |
-| --- | --- | --- |
-| Email (Resend) | `lib/email.ts` | isi email dicetak di terminal `pnpm dev` |
-| WhatsApp (Fonnte) | `lib/whatsapp.ts` | pesan dicetak di terminal dengan awalan `[whatsapp:dev]` |
-| Penyimpanan file (Cloudflare R2) | `lib/storage.ts` | file disimpan di folder `.storage/` (tidak ikut git) |
+| Layanan                          | File              | Bila env kosong (development)                            |
+| -------------------------------- | ----------------- | -------------------------------------------------------- |
+| Email (Resend)                   | `lib/email.ts`    | isi email dicetak di terminal `pnpm dev`                 |
+| WhatsApp (Fonnte)                | `lib/whatsapp.ts` | pesan dicetak di terminal dengan awalan `[whatsapp:dev]` |
+| Penyimpanan file (Cloudflare R2) | `lib/storage.ts`  | file disimpan di folder `.storage/` (tidak ikut git)     |
 
 Pembersihan data lama (notifikasi, error log, riwayat perangkat) dijalankan
 cron harian `app/api/cron/cleanup`, dijaga `CRON_SECRET`. Tugas harian baru

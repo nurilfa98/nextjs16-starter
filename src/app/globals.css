@@ -4,6 +4,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Tingkatan warna navy (kelas navy-50 ... navy-950), dipakai halaman login. Susunannya sama
+   dengan warna Tailwind, jadi "navy-" bisa diganti hue lain (docs/BRAND-COLORS.md). */
+@theme {
+  --color-navy-50: #e7eef8;
+  --color-navy-100: #d0deef;
+  --color-navy-200: #a9c3e2;
+  --color-navy-300: #7aa2d0;
+  --color-navy-400: #4b7fb9;
+  --color-navy-500: #2f639e;
+  --color-navy-600: #1f4c80;
+  --color-navy-700: #163a66;
+  --color-navy-800: #102f56;
+  --color-navy-900: #0b2545;
+  --color-navy-950: #071730;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -29,6 +45,7 @@
   --color-primary: var(--primary);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-accent: var(--brand-accent);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -44,15 +61,18 @@
 
 :root {
   /* ---------------------------------------------------------------------
-     Palet "Corporate Trust" (nilai = warna Tailwind v4 dalam oklch).
+     Palet navy + amber di atas netral slate (nilai oklch = warna Tailwind v4).
      Komponen shadcn membaca variabel di bawah, jadi cukup ubah di sini.
 
      - primary   : slate-900 (badge default, checkbox)
-     - brand     : indigo-600, warna aksen aplikasi (tombol utama, ikon kotak menu,
-                   logo, focus ring). Sengaja TIDAK
+     - brand     : navy, warna utama aplikasi (tombol utama, ikon kotak menu,
+                   logo, focus ring). Mode gelap: amber, karena navy tidak
+                   terbaca di latar gelap. Sengaja TIDAK
                    memakai --accent/--secondary: di shadcn keduanya adalah
                    latar hover menu & tombol ghost/secondary, sehingga kalau
-                   diisi indigo semua hover akan berwarna ungu terang.
+                   diisi warna brand semua hover ikut berwarna.
+     - brand-accent: amber, hanya untuk aksen kecil. Jangan menaruh teks putih di
+                   atasnya, pakai navy.
      - background: slate-50, card/popover: putih dengan border slate-200
      --------------------------------------------------------------------- */
   --background: oklch(98.4% 0.003 247.858); /* slate-50 */
@@ -69,14 +89,15 @@
   --muted-foreground: oklch(55.4% 0.046 257.417); /* slate-500 */
   --accent: oklch(96.8% 0.007 247.896); /* slate-100, latar hover */
   --accent-foreground: oklch(20.8% 0.042 265.755);
-  --brand: oklch(51.1% 0.262 276.966); /* indigo-600 */
+  --brand: #0b2545; /* navy-900 */
   --brand-foreground: oklch(1 0 0);
+  --brand-accent: #f5a623; /* amber */
   --destructive: oklch(58.6% 0.253 17.585); /* rose-600 */
   --border: oklch(92.9% 0.013 255.508); /* slate-200 */
   --input: oklch(92.9% 0.013 255.508); /* slate-200 */
-  --ring: oklch(51.1% 0.262 276.966); /* indigo-600 */
-  --chart-1: oklch(51.1% 0.262 276.966); /* indigo-600 */
-  --chart-2: oklch(67.3% 0.182 276.935); /* indigo-400 */
+  --ring: #0b2545; /* navy-900 */
+  --chart-1: #0b2545; /* navy-900 */
+  --chart-2: #4b7fb9; /* navy-400 */
   --chart-3: oklch(59.6% 0.145 163.225); /* emerald-600 */
   --chart-4: oklch(66.6% 0.179 58.318); /* amber-600 */
   --chart-5: oklch(55.4% 0.046 257.417); /* slate-500 */
@@ -100,14 +121,15 @@
   --muted-foreground: oklch(70.4% 0.04 256.788); /* slate-400 */
   --accent: oklch(27.9% 0.041 260.031); /* slate-800 */
   --accent-foreground: oklch(98.4% 0.003 247.858);
-  --brand: oklch(67.3% 0.182 276.935); /* indigo-400 */
-  --brand-foreground: oklch(12.9% 0.042 264.695);
+  --brand: #f5a623; /* amber */
+  --brand-foreground: #0b2545; /* navy-900 */
+  --brand-accent: #f5a623; /* amber */
   --destructive: oklch(71.2% 0.194 13.428); /* rose-400 */
   --border: oklch(27.9% 0.041 260.031); /* slate-800 */
   --input: oklch(37.2% 0.044 257.287); /* slate-700, agar kotak input terlihat */
-  --ring: oklch(67.3% 0.182 276.935); /* indigo-400 */
-  --chart-1: oklch(67.3% 0.182 276.935); /* indigo-400 */
-  --chart-2: oklch(78.5% 0.115 274.713); /* indigo-300 */
+  --ring: #f5a623; /* amber */
+  --chart-1: #4b7fb9; /* navy-400 (bukan amber: sudah dipakai chart-4) */
+  --chart-2: #a9c3e2; /* navy-200 */
   --chart-3: oklch(76.5% 0.177 163.223); /* emerald-400 */
   --chart-4: oklch(82.8% 0.189 84.429); /* amber-400 */
   --chart-5: oklch(70.4% 0.04 256.788); /* slate-400 */
@@ -137,6 +159,19 @@
 
 /* Goyangan kecil pada daftar menu: main saat halaman / dibuka dan setiap kali
    pencarian berubah (daftar diberi key baru, sehingga animasinya diulang). */
+/* Garis merah untuk isian yang tidak lolos validasi browser (Field data-invalid, lihat
+   components/ui/field.tsx). Isian dengan error dari server sudah merah lewat aria-invalid. */
+[data-slot="field"][data-invalid="true"]
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="input-group"],
+    [data-slot="date-picker-trigger"]
+  ) {
+  border-color: var(--destructive);
+}
+
 @keyframes menu-wiggle {
   0%,
   100% {

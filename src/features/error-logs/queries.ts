@@ -145,7 +145,7 @@ export async function getErrorGroup(fingerprint: string): Promise<ErrorGroupDeta
         context: errorLogs.context,
       })
       .from(errorLogs)
-      // Hanya untuk menampilkan nama: pengguna yang sudah dihapus tetap terbaca di catatan lama.
+      // Hanya untuk menampilkan nama pengguna (left join: user_id tanpa foreign key).
       .leftJoin(users, eq(errorLogs.userId, users.id))
       .where(eq(errorLogs.fingerprint, fingerprint))
       .orderBy(desc(errorLogs.createdAt))

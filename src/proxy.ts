@@ -19,6 +19,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth/session";
 
+// [multi-tenant:start]
+// Meneruskan path ke Server Component lewat header `x-pathname`, supaya DAL tahu
+// halaman mana yang sedang dibuka saat langganan usaha habis (lib/auth/tenant-context.ts,
+// isPathAllowedWhenLocked). Header ini ditulis ulang di setiap request, jadi nilai
+// kiriman browser tidak pernah dipakai.
+function withPathname(request: NextRequest, pathname: string) {
+  const headers = new Headers(request.headers);
+  headers.set("x-pathname", pathname);
+  return NextResponse.next({ request: { headers } });
+}
+// [multi-tenant:end]
+
 // Halaman yang boleh dibuka tanpa login. Selain ini, semua wajib login.
 const PUBLIC_ROUTES = ["/login"];
 // Awalan path publik yang tidak membawa cookie (webhook, cron, dst.). Amankan di
@@ -40,7 +52,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  return NextResponse.next();
+  return withPathname(request, pathname); // [multi-tenant]
+  // [single-tenant] return NextResponse.next();
 }
 
 // Kenapa user yang sudah login TIDAK dialihkan dari /login ke beranda?

@@ -14,8 +14,10 @@ import { AUDIT_CATEGORY_LABELS, AUDIT_PAGE_LIMIT, auditActionInfo } from "@/feat
 import { formatAuditChanges } from "@/features/audit/format-values";
 import { listAuditActors, listAuditLogs, listAuditYears, type AuditLogRow } from "@/features/audit/queries";
 import { parseAuditFilters } from "@/features/audit/schemas";
-import { requirePermission } from "@/lib/auth/dal";
+import { requireTenant } from "@/lib/auth/dal"; // [multi-tenant]
+// [single-tenant] import { requirePermission } from "@/lib/auth/dal";
 import { formatDateTime } from "@/lib/dates";
+import { TENANT_LABEL } from "@/lib/tenancy"; // [multi-tenant]
 
 export const metadata: Metadata = {
   title: "Audit Log",
@@ -33,7 +35,8 @@ export default function AuditPage({ searchParams }: PageProps<"/audit">) {
 }
 
 async function AuditContent({ searchParams }: Pick<PageProps<"/audit">, "searchParams">) {
-  await requirePermission("audit:view");
+  await requireTenant("audit:view"); // [multi-tenant]
+  // [single-tenant] await requirePermission("audit:view");
   const filters = parseAuditFilters(await searchParams);
   const [logs, years, actors] = await Promise.all([listAuditLogs(filters), listAuditYears(), listAuditActors()]);
   const yearOptions =
@@ -49,6 +52,7 @@ async function AuditContent({ searchParams }: Pick<PageProps<"/audit">, "searchP
           createdAtTime: log.createdAt.getTime(),
           // Pelaku kosong = belum login (percobaan login gagal).
           actorName: log.actorName ?? "Belum login",
+          actorActive: log.actorActive ?? true,
           actorEmail: log.actorEmail,
           actionLabel: info.label,
           categoryLabel: AUDIT_CATEGORY_LABELS[info.category],
@@ -77,6 +81,16 @@ function describeEntity(log: AuditLogRow): { entityKind: string; entityLabel: st
         entityLabel: log.entityLabel ?? log.entityId,
         entityHref: `/users/${log.entityId}`,
       };
+    // [multi-tenant:start]
+    case "tenants":
+      return {
+        entityKind: TENANT_LABEL,
+        entityLabel: log.entityLabel ?? log.entityId,
+        entityHref: `/tenants/${log.entityId}`,
+      };
+    case "subscriptions":
+      return { entityKind: "Tagihan langganan", entityLabel: log.entityLabel ?? log.entityId, entityHref: null };
+    // [multi-tenant:end]
     default:
       return { entityKind: log.entityName, entityLabel: log.entityLabel ?? log.entityId, entityHref: null };
   }

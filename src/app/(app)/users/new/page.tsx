@@ -2,11 +2,13 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserCreateForm } from "@/features/users/components/user-create-form";
-import { requirePermission } from "@/lib/auth/dal";
+import { requireTenant } from "@/lib/auth/dal"; // [multi-tenant]
+// [single-tenant] import { requirePermission } from "@/lib/auth/dal";
 
 export const metadata: Metadata = {
   title: "Tambah Pengguna",
@@ -21,7 +23,7 @@ export default function NewUserPage() {
       />
       <Card>
         <CardContent>
-          <Suspense fallback={<Skeleton className="h-64 w-full max-w-md" />}>
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
             <NewUserContent />
           </Suspense>
         </CardContent>
@@ -31,6 +33,11 @@ export default function NewUserPage() {
 }
 
 async function NewUserContent() {
-  await requirePermission("user:manage");
-  return <UserCreateForm />;
+  await requireTenant("user:manage"); // [multi-tenant]
+  // [single-tenant] await requirePermission("user:manage");
+  return (
+    <FreshOnVisit>
+      <UserCreateForm />
+    </FreshOnVisit>
+  );
 }

@@ -21,7 +21,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { IS_MULTI_TENANT } from "@/lib/tenancy"; // [multi-tenant]
 import { DYNAMIC_SEGMENT_LABEL, SEGMENT_LABELS } from "./nav-config";
+import { isPlatformPath } from "./nav-config"; // [multi-tenant]
 
 type Crumb = { title: string; href: string };
 
@@ -37,13 +39,18 @@ export function PageBreadcrumb() {
   const pathname = usePathname();
   if (pathname === "/") return null;
   const trail = trailOf(pathname);
+  // Halaman platform Superadmin tidak berada di bawah kotak menu: tanpa crumb "Menu".
+  const withMenu = !(IS_MULTI_TENANT && isPlatformPath(pathname)); // [multi-tenant]
+  // [single-tenant] const withMenu = true;
 
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
-        <BreadcrumbItem className="hidden sm:inline-flex">
-          <BreadcrumbLink render={<Link href="/" />}>Menu</BreadcrumbLink>
-        </BreadcrumbItem>
+        {withMenu && (
+          <BreadcrumbItem className="hidden sm:inline-flex">
+            <BreadcrumbLink render={<Link href="/" />}>Menu</BreadcrumbLink>
+          </BreadcrumbItem>
+        )}
         {trail.map((crumb, index) => (
           <CrumbItem
             key={crumb.href}
@@ -52,6 +59,7 @@ export function PageBreadcrumb() {
             current={index === trail.length - 1}
             // Di HP "Menu" disembunyikan, jadi pemisah pertama ikut disembunyikan.
             first={index === 0}
+            withMenu={withMenu}
           />
         ))}
       </BreadcrumbList>
@@ -59,10 +67,20 @@ export function PageBreadcrumb() {
   );
 }
 
-function CrumbItem({ crumb, current, first }: { crumb: Crumb; current: boolean; first: boolean }) {
+function CrumbItem({
+  crumb,
+  current,
+  first,
+  withMenu,
+}: {
+  crumb: Crumb;
+  current: boolean;
+  first: boolean;
+  withMenu: boolean;
+}) {
   return (
     <>
-      <BreadcrumbSeparator className={first ? "hidden sm:inline-flex" : undefined} />
+      {(!first || withMenu) && <BreadcrumbSeparator className={first ? "hidden sm:inline-flex" : undefined} />}
       <BreadcrumbItem className="min-w-0">
         {current ? (
           <BreadcrumbPage className="truncate font-medium">{crumb.title}</BreadcrumbPage>

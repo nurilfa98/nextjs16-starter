@@ -15,6 +15,7 @@ import {
   type FilterOption,
 } from "@/components/data-table/data-table-filters";
 import { ToneBadge, type Tone } from "@/components/tone-badge";
+import { UserName } from "@/components/user-name";
 import { AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS } from "@/features/audit/constants";
 import type { AuditFilters } from "@/features/audit/schemas";
 import { MONTH_NAMES } from "@/lib/format";
@@ -25,6 +26,7 @@ export type AuditLogTableRow = {
   createdAtLabel: string; // "24 Okt 2026, 15.30 WIB"
   createdAtTime: number; // untuk mengurutkan
   actorName: string;
+  actorActive: boolean;
   actorEmail: string | null;
   actionLabel: string;
   categoryLabel: string;
@@ -52,7 +54,7 @@ const COLUMNS = column.columns([
     meta: { className: "whitespace-nowrap" },
     cell: ({ row }) => (
       <>
-        <span className="block font-medium">{row.original.actorName}</span>
+        <UserName name={row.original.actorName} isActive={row.original.actorActive} className="flex font-medium" />
         {row.original.actorEmail && (
           <span className="block text-xs text-muted-foreground">{row.original.actorEmail}</span>
         )}
@@ -189,7 +191,7 @@ function AuditLogCard({ row }: { row: AuditLogTableRow }) {
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{row.actorName}</span>
+          <UserName name={row.actorName} isActive={row.actorActive} className="font-medium" />
           {row.actorEmail && <span className="truncate text-xs text-muted-foreground">{row.actorEmail}</span>}
         </div>
         <div className="-mt-1 -mr-1 shrink-0">

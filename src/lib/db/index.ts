@@ -25,20 +25,34 @@ if (env.NODE_ENV !== "production") globalForDb.pgClient = client;
 
 export const db = drizzle({ client, schema });
 
-// Error "unique violation" dari PostgreSQL (kode 23505), misalnya email sudah
-// dipakai user lain. Drizzle membungkus error asli postgres.js di `cause`.
+// Error asli PostgreSQL. Drizzle membungkus error postgres.js di `cause`.
 // Daftar kode: https://www.postgresql.org/docs/current/errcodes-appendix.html
-export function isUniqueViolation(error: unknown) {
-  const code = (e: unknown) => (e as { code?: unknown } | null)?.code;
-  return code(error) === "23505" || code((error as { cause?: unknown } | null)?.cause) === "23505";
+type PgError = { code?: unknown; constraint_name?: unknown; table_name?: unknown };
+
+function pgError(error: unknown): PgError | null {
+  const isPg = (e: unknown): e is PgError => typeof (e as PgError | null)?.code === "string";
+  if (isPg(error)) return error;
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  return isPg(cause) ? cause : null;
 }
 
-// Nama constraint yang dilanggar (postgres.js: `constraint_name`), untuk
-// membedakan misalnya "nama company sudah ada" dan "email sudah dipakai" dalam
-// satu transaksi. Null bila bukan unique violation.
+// "Unique violation" (kode 23505), misalnya email sudah dipakai user lain.
+export function isUniqueViolation(error: unknown) {
+  return pgError(error)?.code === "23505";
+}
+
+// Nama constraint yang dilanggar, untuk membedakan misalnya "nama sudah ada" dan
+// "email sudah dipakai" dalam satu transaksi. Null bila bukan unique violation.
 export function violatedConstraint(error: unknown): string | null {
-  if (!isUniqueViolation(error)) return null;
-  const name = (e: unknown) => (e as { constraint_name?: unknown } | null)?.constraint_name;
-  const value = name(error) ?? name((error as { cause?: unknown } | null)?.cause);
+  const value = isUniqueViolation(error) ? pgError(error)?.constraint_name : null;
   return typeof value === "string" ? value : null;
+}
+
+// Hapus ditolak karena data masih dirujuk tabel lain (foreign key RESTRICT, kode
+// 23503). Hasilnya nama tabel yang merujuk (mis. "sales"), atau null bila bukan
+// error ini. Pesan untuk pengguna: inUseResult() di lib/action-helpers.ts.
+export function referencingTable(error: unknown): string | null {
+  const pg = pgError(error);
+  if (pg?.code !== "23503") return null;
+  return typeof pg.table_name === "string" ? pg.table_name : "";
 }

@@ -19,8 +19,10 @@ const buttonVariants = cva(
           "border-brand bg-transparent text-brand hover:bg-brand/10 focus-visible:border-brand focus-visible:ring-brand/30 dark:hover:bg-brand/20",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+        // Tombol pendamping: Batal, Kembali, Tutup.
+        // Garis tepi tipis agar tetap terbaca sebagai tombol di atas kartu putih dan kaki dialog.
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "border-border bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         // Kotak oranye untuk tombol ikon "ubah", sepasang dengan gaya destructive

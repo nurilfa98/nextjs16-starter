@@ -67,7 +67,7 @@ function isStandalone() {
   );
 }
 
-function detectPlatform(): "ios" | "android" | "other" {
+export function detectPlatform(): "ios" | "android" | "other" {
   const ua = navigator.userAgent;
   // iPadOS 13+ mengaku "Macintosh"; bedanya ada layar sentuh.
   if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {

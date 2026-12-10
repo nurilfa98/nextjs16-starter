@@ -20,7 +20,15 @@ import { Separator } from "@/components/ui/separator";
 import { Brand } from "./brand";
 import { PageBreadcrumb } from "./page-breadcrumb";
 
-export function AppHeader({ userMenu, bell }: { userMenu: ReactNode; bell: ReactNode }) {
+export function AppHeader({
+  userMenu,
+  bell,
+  tenantIndicator, // [multi-tenant]
+}: {
+  userMenu: ReactNode;
+  bell: ReactNode;
+  tenantIndicator?: ReactNode; // [multi-tenant]
+}) {
   return (
     <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4">
@@ -36,6 +44,7 @@ export function AppHeader({ userMenu, bell }: { userMenu: ReactNode; bell: React
           <PageBreadcrumb />
         </Suspense>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {tenantIndicator} {/* [multi-tenant] */}
           {bell}
           <ThemeToggle />
           {userMenu}

@@ -1,5 +1,5 @@
 // Satu baris form (label + input + pesan error) yang dipakai berulang di form
-// tambah & edit pengguna, supaya setiap field tidak perlu ditulis 10 baris.
+// (tambah & edit pengguna, usaha, dst), supaya setiap field tidak perlu ditulis 10 baris.
 
 import type { ComponentProps } from "react";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";

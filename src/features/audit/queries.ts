@@ -5,10 +5,6 @@
 // halaman bisa menampilkan nama pengguna, bukan UUID. Fitur baru yang
 // mencatat audit menambahkan join-nya sendiri di sini (satu leftJoin per
 // entity_name, lalu masuk ke coalesce entityLabel).
-//
-// Soft delete: join ke users untuk MENAMPILKAN nama pelaku/data sengaja tidak
-// memakai notDeleted(users), karena log tetap harus terbaca setelah pengguna
-// dihapus ("Dihapus oleh Budi" tidak boleh berubah jadi kosong).
 
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
@@ -16,6 +12,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { auditLogs, users } from "@/lib/db/schema";
+import { tenants } from "@/lib/db/schema"; // [multi-tenant]
+import { currentTenantScope } from "@/lib/auth/tenant-scope"; // [multi-tenant]
 import { env } from "@/lib/env";
 import { AUDIT_PAGE_LIMIT, auditActionsOf } from "./constants";
 import type { AuditFilters } from "./schemas";
@@ -31,6 +29,7 @@ export type AuditLogRow = {
   ipAddress: string | null;
   actorId: string | null;
   actorName: string | null;
+  actorActive: boolean | null;
   actorEmail: string | null;
   entityName: string;
   entityId: string;
@@ -44,8 +43,14 @@ function zonedStart(year: number, month: number, offset: SQL) {
   return sql`((make_timestamp(${year}, ${month}, 1, 0, 0, 0) + ${offset}) at time zone ${tz})`;
 }
 
+// [multi-tenant:start]
+// Mode multi tenant: semua query di file ini otomatis dibatasi ke usaha yang sedang
+// dibuka (currentTenantScope), supaya log satu usaha tidak terbaca usaha lain.
+// Tanpa usaha dibuka (akun platform) = log tingkat platform.
+// [multi-tenant:end]
 export async function listAuditLogs(filter: AuditFilters): Promise<AuditLogRow[]> {
   await io();
+  const inTenant = await currentTenantScope(auditLogs.tenantId); // [multi-tenant]
   const period = filter.year
     ? filter.month
       ? and(
@@ -66,19 +71,23 @@ export async function listAuditLogs(filter: AuditFilters): Promise<AuditLogRow[]
       ipAddress: auditLogs.ipAddress,
       actorId: auditLogs.userId,
       actorName: actor.fullName,
+      actorActive: actor.isActive,
       actorEmail: actor.email,
       entityName: auditLogs.entityName,
       entityId: auditLogs.entityId,
       // Entity baru: bungkus dengan sql`coalesce(${targetUser.fullName}, ${tabelBaru.name})`.
-      entityLabel: targetUser.fullName,
+      entityLabel: sql<string | null>`coalesce(${targetUser.fullName}, ${tenants.name})`, // [multi-tenant]
+      // [single-tenant] entityLabel: targetUser.fullName,
       oldValues: auditLogs.oldValues,
       newValues: auditLogs.newValues,
     })
     .from(auditLogs)
     .leftJoin(actor, eq(auditLogs.userId, actor.id))
     .leftJoin(targetUser, and(eq(auditLogs.entityName, "users"), eq(targetUser.id, auditLogs.entityId)))
+    .leftJoin(tenants, and(eq(auditLogs.entityName, "tenants"), eq(tenants.id, auditLogs.entityId))) // [multi-tenant]
     .where(
       and(
+        inTenant, // [multi-tenant]
         period,
         filter.category ? inArray(auditLogs.action, auditActionsOf(filter.category)) : undefined,
         filter.actorId ? eq(auditLogs.userId, filter.actorId) : undefined,
@@ -102,24 +111,27 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 // (dibantu index created_at) agar tidak memindai seluruh tabel.
 export async function listAuditYears(): Promise<number[]> {
   await io();
+  const inTenant = await currentTenantScope(auditLogs.tenantId); // [multi-tenant]
   const [row] = await db
     .select({
       first: sql<number | null>`extract(year from min(${auditLogs.createdAt}) at time zone ${tz})::int`,
       last: sql<number | null>`extract(year from max(${auditLogs.createdAt}) at time zone ${tz})::int`,
     })
-    .from(auditLogs);
+    .from(auditLogs)
+    .where(inTenant); // [multi-tenant]
   if (!row?.first || !row.last) return [];
   return Array.from({ length: row.last - row.first + 1 }, (_, index) => row.last! - index);
 }
 
 // Pengguna yang pernah tercatat sebagai pelaku, untuk filter "Pelaku". Hanya
-// pelaku yang punya log (bukan semua pengguna) dan termasuk yang sudah dihapus,
-// supaya aktivitas mereka tetap bisa disaring (lihat catatan soft delete di atas).
+// pelaku yang punya log (bukan semua pengguna), termasuk yang sudah nonaktif.
 export async function listAuditActors(): Promise<{ id: string; fullName: string }[]> {
   await io();
+  const inTenant = await currentTenantScope(auditLogs.tenantId); // [multi-tenant]
   return db
     .selectDistinct({ id: users.id, fullName: users.fullName })
     .from(auditLogs)
     .innerJoin(users, eq(auditLogs.userId, users.id))
+    .where(inTenant) // [multi-tenant]
     .orderBy(asc(users.fullName));
 }

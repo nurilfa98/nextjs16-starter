@@ -14,7 +14,7 @@ import type { ErrorStatus } from "../constants";
 function NoteField({ error }: { error?: string }) {
   return (
     <Field data-invalid={!!error}>
-      <FieldLabel htmlFor="error-note">Catatan (opsional)</FieldLabel>
+      <FieldLabel htmlFor="error-note">Catatan</FieldLabel>
       <Input id="error-note" name="note" maxLength={500} autoComplete="off" placeholder="Misal: diperbaiki di v0.2.1" />
       <FieldError>{error}</FieldError>
     </Field>

@@ -13,10 +13,20 @@ import { LayoutGridIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { IS_MULTI_TENANT } from "@/lib/tenancy"; // [multi-tenant]
+import { isPlatformPath } from "./nav-config"; // [multi-tenant]
+
+// Dipakai juga oleh AddButton (components/add-button.tsx) untuk menumpuk tombol "+" di atasnya.
+export function isMenuFabVisible(pathname: string) {
+  if (pathname === "/") return false;
+  // Halaman platform Superadmin memakai tab platform, bukan kotak menu.
+  if (IS_MULTI_TENANT && isPlatformPath(pathname)) return false; // [multi-tenant]
+  return true;
+}
 
 export function MenuFab() {
   const pathname = usePathname();
-  if (pathname === "/") return null;
+  if (!isMenuFabVisible(pathname)) return null;
 
   return (
     <Button

@@ -3,6 +3,9 @@
 // - hapus notifikasi lonceng yang lewat masa simpan (features/notifications/service.ts)
 // - hapus catatan error (error_logs) yang lewat masa simpan (features/error-logs/queries.ts)
 // - hapus riwayat perangkat login yang sudah kedaluwarsa > 90 hari (features/auth/sessions.ts)
+// [multi-tenant:start]
+// - kirim pengingat WhatsApp masa langganan usaha H-3 dan H-1 (features/subscriptions/reminders.ts)
+// [multi-tenant:end]
 //
 // Tugas baru proyek (hapus file lama, pengingat, dst.) ditambahkan ke daftar
 // `tasks` di bawah. Satu tugas gagal tidak boleh menggagalkan tugas lain:
@@ -24,6 +27,7 @@ import { NextResponse } from "next/server";
 import { purgeOldSessions } from "@/features/auth/sessions";
 import { purgeOldErrorLogs } from "@/features/error-logs/queries";
 import { purgeOldNotifications } from "@/features/notifications/service";
+import { sendSubscriptionReminders } from "@/features/subscriptions/reminders"; // [multi-tenant]
 import { env } from "@/lib/env";
 import { logError } from "@/lib/error-log";
 
@@ -32,6 +36,7 @@ const TASKS = {
   "hapus notifikasi lama": purgeOldNotifications,
   "hapus catatan error lama": purgeOldErrorLogs,
   "hapus riwayat perangkat login": purgeOldSessions,
+  "pengingat langganan usaha": sendSubscriptionReminders, // [multi-tenant]
 } as const;
 
 export async function GET(request: Request) {

@@ -14,20 +14,19 @@
 
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, type FormEvent } from "react";
 import { PhoneInput } from "@/components/phone-input";
-import { Button } from "@/components/ui/button";
-import { Field, FieldGroup } from "@/components/ui/field";
+import { TextField } from "@/components/text-field";
+import { ButtonCancel, ButtonSave, FormActions } from "@/components/form-buttons";
+import { FieldGroup } from "@/components/ui/field";
 import { useActionResult } from "@/hooks/use-action-result";
+import type { Role } from "@/lib/auth/roles";
 import { notify } from "@/lib/notify";
 import { createUser, type CreateUserResult } from "../actions";
 import { RoleField } from "./role-field";
-import { TextField } from "./text-field";
 
-export function UserCreateForm() {
+export function UserCreateForm({ roles }: { roles?: readonly Role[] }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(createUser, undefined);
 
@@ -50,8 +49,9 @@ export function UserCreateForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-md">
-      <FieldGroup>
+    <form onSubmit={handleSubmit}>
+      {/* HP satu kolom; tablet & desktop dua kolom, urutan Tab kiri → kanan → baris berikutnya. */}
+      <FieldGroup className="sm:grid sm:grid-cols-2 sm:items-start">
         <TextField name="fullName" label="Nama lengkap" autoComplete="off" required error={fieldError("fullName")} />
         <TextField
           name="email"
@@ -62,18 +62,17 @@ export function UserCreateForm() {
           required
           error={fieldError("email")}
         />
-        <PhoneInput name="phoneNumber" label="Nomor HP (opsional)" error={fieldError("phoneNumber")} />
-        <RoleField defaultValue="USER" error={fieldError("role")} />
+        <PhoneInput name="phoneNumber" label="Nomor HP" error={fieldError("phoneNumber")} />
+        <RoleField
+          roles={roles}
+          defaultValue={roles && !roles.includes("USER") ? roles[0] : "USER"}
+          error={fieldError("role")}
+        />
 
-        <Field orientation="horizontal">
-          <Button type="submit" disabled={pending}>
-            {pending && <LoaderCircleIcon className="animate-spin" />}
-            {pending ? "Menyimpan..." : "Simpan"}
-          </Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/users" />}>
-            Batal
-          </Button>
-        </Field>
+        <FormActions>
+          <ButtonCancel href="/users" />
+          <ButtonSave pending={pending} />
+        </FormActions>
       </FieldGroup>
     </form>
   );
